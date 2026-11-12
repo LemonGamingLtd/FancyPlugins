@@ -132,19 +132,20 @@ public class FS_Display extends FS_Entity {
         this.shadowStrengthData.setValue(shadowStrength);
     }
 
-    public int getWidth() {
-        return (int) this.widthData.getValue();
+    // DATA_WIDTH_ID and DATA_HEIGHT_ID are floats: an Integer here fails to encode
+    public float getWidth() {
+        return (float) this.widthData.getValue();
     }
 
-    public void setWidth(int width) {
+    public void setWidth(float width) {
         this.widthData.setValue(width);
     }
 
-    public int getHeight() {
-        return (int) this.heightData.getValue();
+    public float getHeight() {
+        return (float) this.heightData.getValue();
     }
 
-    public void setHeight(int height) {
+    public void setHeight(float height) {
         this.heightData.setValue(height);
     }
 
