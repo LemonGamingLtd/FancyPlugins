@@ -5,6 +5,10 @@ import com.fancyinnovations.config.ConfigField;
 import com.fancyinnovations.fancyholograms.api.HologramConfiguration;
 import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+
 public final class FHConfiguration implements HologramConfiguration {
 
     public static final String LOG_LEVEL_PATH = "settings.logging.level";
@@ -22,6 +26,8 @@ public final class FHConfiguration implements HologramConfiguration {
     public static final String LANGUAGE_PATH = "settings.language";
 
     public static final String HOLOGRAM_UPDATE_INTERVAL_PATH = "settings.performance.hologram_update_interval_ms";
+    public static final String CLIENT_CULLING_PATH = "settings.performance.client_culling";
+    public static final String CLIENT_CULLING_EXCLUDE_PATH = "settings.performance.client_culling_exclude";
 
     public static final String BACKUP_INTERVAL_PATH = "settings.backups.interval";
     public static final String BACKUP_RETENTION_PATH = "settings.backups.retention";
@@ -34,6 +40,7 @@ public final class FHConfiguration implements HologramConfiguration {
 
     private static final String CONFIG_FILE_PATH = "plugins/FancyHolograms/config.yml";
     private Config config;
+    private volatile List<Pattern> clientCullingExclude;
 
     public void init() {
         config = new Config(FancyHologramsPlugin.get().getFancyLogger(), CONFIG_FILE_PATH);
@@ -129,6 +136,24 @@ public final class FHConfiguration implements HologramConfiguration {
         ));
 
         config.addField(new ConfigField<>(
+                CLIENT_CULLING_PATH,
+                "Give item and block holograms a culling box, so clients skip drawing them while they are off screen.",
+                false,
+                true,
+                false,
+                Boolean.class
+        ));
+
+        config.addField(new ConfigField<>(
+                CLIENT_CULLING_EXCLUDE_PATH,
+                "Hologram names (* matches anything) to leave out of client culling. Use for models that reach more than half a block below the hologram, which the culling box can't cover.",
+                false,
+                List.of(),
+                false,
+                List.class
+        ));
+
+        config.addField(new ConfigField<>(
                 BACKUP_INTERVAL_PATH,
                 "The interval at which backups are created (in hours).",
                 false,
@@ -200,6 +225,7 @@ public final class FHConfiguration implements HologramConfiguration {
 
     public void reload() {
         config.reload();
+        clientCullingExclude = null;
     }
 
     public Config getConfig() {
@@ -278,6 +304,42 @@ public final class FHConfiguration implements HologramConfiguration {
             return 200;
         }
         return value;
+    }
+
+    public boolean isClientCullingEnabled() {
+        return config.get(CLIENT_CULLING_PATH);
+    }
+
+    /**
+     * Whether a hologram is listed in {@link #CLIENT_CULLING_EXCLUDE_PATH}.
+     */
+    public boolean isClientCullingExcluded(String hologramName) {
+        List<Pattern> patterns = clientCullingExclude;
+        if (patterns == null) {
+            List<?> raw = config.get(CLIENT_CULLING_EXCLUDE_PATH);
+            List<Pattern> compiled = new ArrayList<>();
+            if (raw != null) {
+                for (Object entry : raw) {
+                    String glob = String.valueOf(entry);
+                    StringBuilder regex = new StringBuilder();
+                    for (String part : glob.split("\\*", -1)) {
+                        if (!regex.isEmpty()) {
+                            regex.append(".*");
+                        }
+                        regex.append(Pattern.quote(part));
+                    }
+                    compiled.add(Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE));
+                }
+            }
+            clientCullingExclude = patterns = compiled;
+        }
+
+        for (Pattern pattern : patterns) {
+            if (pattern.matcher(hologramName).matches()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override

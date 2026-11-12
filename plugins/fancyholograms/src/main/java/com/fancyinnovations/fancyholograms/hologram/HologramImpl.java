@@ -269,6 +269,16 @@ public final class HologramImpl extends Hologram {
             }
 
             fsDisplay.setViewRange(displayData.getVisibilityDistance());
+
+            // culling box, so clients skip drawing item/block holograms while they're off screen
+            if (!(fsDisplay instanceof FS_TextDisplay)) {
+                final var config = FancyHologramsPlugin.get().getFHConfiguration();
+                final float[] box = config.isClientCullingEnabled() && !config.isClientCullingExcluded(data.getName())
+                        ? HologramCulling.boxFor(displayData, location.getPitch())
+                        : HologramCulling.NONE;
+                fsDisplay.setWidth(box[0]);
+                fsDisplay.setHeight(box[1]);
+            }
         }
     }
 
