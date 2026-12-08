@@ -6,12 +6,15 @@ import com.fancyinnovations.fancyholograms.api.data.HologramData;
 import com.fancyinnovations.fancyholograms.api.data.TextHologramData;
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
 import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
+import com.fancyinnovations.fancyholograms.util.FoliaSchedulerHelper;
 import com.google.common.cache.CacheBuilder;
+import de.oliver.fancylib.serverSoftware.ServerSoftware;
 import de.oliver.fancynpcs.api.FancyNpcsPlugin;
 import de.oliver.fancynpcs.api.Npc;
 import de.oliver.fancynpcs.api.NpcAttribute;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
@@ -23,54 +26,50 @@ import java.util.concurrent.TimeUnit;
 
 public class HologramControllerImpl implements HologramController {
 
-    @Override
-    public void showHologramTo(@NotNull final Hologram hologram, @NotNull final Player... players) {
-        for (Player player : players) {
-            boolean isVisible = hologram.isViewer(player);
-            boolean shouldSee = shouldSeeHologram(hologram, player);
+    private void showHologramTo(@NotNull final Hologram hologram, @NotNull final Player player) {
+        boolean isVisible = hologram.isViewer(player);
+        boolean shouldSee = shouldSeeHologram(hologram, player);
 
-            if (isVisible || !shouldSee) {
-                continue;
-            }
+        if (isVisible || !shouldSee) {
+            return;
+        }
 
-            hologram.spawnTo(player);
-            hologram.getData().getTraitTrait().onSpawn(player);
+        hologram.spawnTo(player);
+
+        if (ServerSoftware.isFolia() && FancyHologramsPlugin.get().getFHConfiguration().isFoliaVisibilityFixEnabled()) {
+            FancyHologramsPlugin.get().getHologramThread().schedule(() -> {
+                hologram.despawnFrom(player);
+                hologram.spawnTo(player);
+            }, 100, TimeUnit.MILLISECONDS);
         }
     }
 
-    @Override
-    public void hideHologramFrom(@NotNull final Hologram hologram, @NotNull final Player... players) {
-        for (Player player : players) {
-            boolean isVisible = hologram.isViewer(player);
-            boolean shouldSee = shouldSeeHologram(hologram, player);
+    private void hideHologramFrom(@NotNull final Hologram hologram, @NotNull final Player player) {
+        boolean isVisible = hologram.isViewer(player);
+        boolean shouldSee = shouldSeeHologram(hologram, player);
 
-            if (!isVisible || shouldSee) {
-                continue;
-            }
-
-            hologram.despawnFrom(player);
-            hologram.getData().getTraitTrait().onDespawn(player);
+        if (!isVisible || shouldSee) {
+            return;
         }
+
+        hologram.despawnFrom(player);
     }
 
-    @Override
-    @ApiStatus.Internal
-    public void updateHologramData(@NotNull final Hologram hologram, @NotNull final Player... players) {
-        for (Player player : players) {
+    public void updateHologramData(@NotNull final Hologram hologram, @NotNull final Player player) {
+        FoliaSchedulerHelper.playerScheduler(player, () -> {
             boolean isVisible = hologram.isViewer(player);
             boolean shouldSee = shouldSeeHologram(hologram, player);
 
             if (!isVisible || !shouldSee) {
-                continue;
+                return;
             }
 
             hologram.updateFor(player);
             hologram.getData().getTraitTrait().onUpdate(player);
-        }
+        });
     }
 
-    @Override
-    public boolean shouldSeeHologram(@NotNull final Hologram hologram, @NotNull final Player player) {
+    private boolean shouldSeeHologram(@NotNull final Hologram hologram, @NotNull final Player player) {
         if (!meetsVisibilityConditions(hologram, player)) {
             return false;
         }
@@ -79,9 +78,11 @@ public class HologramControllerImpl implements HologramController {
     }
 
     @Override
-    public void refreshHologram(@NotNull final Hologram hologram, @NotNull final Player... players) {
-        hideHologramFrom(hologram, players);
-        showHologramTo(hologram, players);
+    public void refreshHologram(@NotNull final Hologram hologram, @NotNull final Player player) {
+        FoliaSchedulerHelper.playerScheduler(player, () -> {
+            hideHologramFrom(hologram, player);
+            showHologramTo(hologram, player);
+        });
     }
 
     private boolean meetsVisibilityConditions(@NotNull final Hologram hologram, @NotNull final Player player) {
@@ -107,7 +108,7 @@ public class HologramControllerImpl implements HologramController {
     public void initRefreshTask() {
         FancyHologramsPlugin.get().getHologramThread().scheduleWithFixedDelay(() -> {
             for (Hologram hologram : FancyHologramsPlugin.get().getRegistry().getAll()) {
-                refreshHologram(hologram, Bukkit.getOnlinePlayers().toArray(new Player[0]));
+                refreshHologram(hologram, Bukkit.getOnlinePlayers());
             }
         }, 0, 1, TimeUnit.SECONDS);
     }
@@ -117,25 +118,38 @@ public class HologramControllerImpl implements HologramController {
                 .expireAfterAccess(Duration.ofMinutes(5))
                 .<String, Long>build();
 
+        // regular update scheduler
         FancyHologramsPlugin.get().getHologramThread().scheduleWithFixedDelay(() -> {
             final var time = System.currentTimeMillis();
 
             for (final var hologram : FancyHologramsPlugin.get().getRegistry().getAll()) {
                 HologramData data = hologram.getData();
-                if (data.hasChanges()) {
-                    for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
+
+                if (!data.hasChanges()) {
+                    continue;
+                }
+
+                for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
+                    FoliaSchedulerHelper.playerScheduler(onlinePlayer, () -> {
+                        if (!shouldSeeHologram(hologram, onlinePlayer)) {
+                            return;
+                        }
+
                         hologram.updateFor(onlinePlayer);
-                    }
+                    });
+                }
 
-                    data.setHasChanges(false);
+                data.setHasChanges(false);
 
-                    if (data instanceof TextHologramData) {
-                        updateTimes.put(hologram.getData().getName(), time);
-                    }
+                if (data instanceof TextHologramData) {
+                    updateTimes.put(hologram.getData().getName(), time);
                 }
             }
         }, 50, 1000, TimeUnit.MILLISECONDS);
 
+        final int hologramUpdateIntervalMs = FancyHologramsPlugin.get().getFHConfiguration().getHologramUpdateInterval();
+
+        // scheduler for updateTextInterval
         FancyHologramsPlugin.get().getHologramThread().scheduleWithFixedDelay(() -> {
             final var time = System.currentTimeMillis();
 
@@ -153,14 +167,20 @@ public class HologramControllerImpl implements HologramController {
 
                     if (lastUpdate == null || time > (lastUpdate + interval)) {
                         for (Player onlinePlayer : Bukkit.getOnlinePlayers()) {
-                            hologram.updateFor(onlinePlayer);
+                            FoliaSchedulerHelper.playerScheduler(onlinePlayer, () -> {
+                                if (!shouldSeeHologram(hologram, onlinePlayer)) {
+                                    return;
+                                }
+
+                                hologram.updateFor(onlinePlayer);
+                            });
                         }
 
                         updateTimes.put(textData.getName(), time);
                     }
                 }
             }
-        }, 50, 50, TimeUnit.MILLISECONDS);
+        }, 50, hologramUpdateIntervalMs, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -190,13 +210,25 @@ public class HologramControllerImpl implements HologramController {
         }
 
         Location location = npc.getData().getLocation().clone().add(0, (npc.getEyeHeight() * npcScale) + (0.5 * npcScale), 0);
+        location.setYaw(hologram.getData().getLocation().getYaw());
+        location.setPitch(hologram.getData().getLocation().getPitch());
 
         for (Map.Entry<NpcAttribute, String> entry : npc.getData().getAttributes().entrySet()) {
             NpcAttribute attribute = entry.getKey();
             String value = entry.getValue();
 
-            if (attribute.getName().equalsIgnoreCase("pose") && value.equalsIgnoreCase("sitting")) {
-                location.subtract(0, 0.5 * npcScale, 0);
+            if (npc.getData().getType() == EntityType.PLAYER) {
+                final var poseAttr = FancyNpcsPlugin.get().getAttributeManager().getAttributeByName(npc.getData().getType(), "pose");
+                if (poseAttr != null) {
+                    final var pose = npc.getData().getAttributes().get(poseAttr);
+                    if (pose != null) {
+                        switch (pose.toLowerCase()) {
+                            case "sitting" -> location.subtract(0, 0.7 * npcScale, 0);
+                            case "sleeping" -> location.subtract(0, 0.4 * npcScale, 0);
+                            case "crouching" -> location.subtract(0, 0.1 * npcScale, 0);
+                        }
+                    }
+                }
             }
         }
 

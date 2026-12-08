@@ -1,82 +1,150 @@
 package com.fancyinnovations.fancyholograms.commands.hologram;
 
-import com.fancyinnovations.fancyholograms.api.data.HologramData;
+import com.fancyinnovations.fancyholograms.api.data.*;
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
-import com.fancyinnovations.fancyholograms.commands.Subcommand;
-import de.oliver.fancylib.MessageHelper;
-import org.bukkit.command.CommandSender;
+import com.fancyinnovations.fancyholograms.commands.FancyContext;
+import com.fancyinnovations.fancyholograms.util.Formats;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import revxrsal.commands.annotation.Command;
+import revxrsal.commands.annotation.Description;
+import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import revxrsal.commands.bukkit.annotation.CommandPermission;
 
-import java.util.List;
+public final class InfoCMD extends FancyContext {
 
-public class InfoCMD implements Subcommand {
+    public static final InfoCMD INSTANCE = new InfoCMD();
 
-    @Override
-    public List<String> tabcompletion(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-        return null;
+    private InfoCMD() {
     }
 
-    @Override
-    public boolean run(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-
-        if (!(player.hasPermission("fancyholograms.hologram.info"))) {
-            MessageHelper.error(player, "You don't have the required permission to view the info of a hologram");
-            return false;
-        }
-
+    @Command("hologram info <hologram>")
+    @Description("Shows information about a hologram")
+    @CommandPermission("fancyholograms.commands.hologram.info")
+    public void info(
+            final @NotNull BukkitCommandActor actor,
+            final @NotNull Hologram hologram
+    ) {
         HologramData data = hologram.getData();
 
-        MessageHelper.info(player, "<b>Information about the " + hologram.getData().getName() + " hologram:");
-        MessageHelper.info(player, "Name: <gray>" + hologram.getData().getName());
-        MessageHelper.info(player, "Type: <gray>" + hologram.getData().getType().name());
-        MessageHelper.info(player, "Location: <gray>" + data.getWorldName() + " " + data.getLocation().getX() + " / " + data.getLocation().getY() + " / " + data.getLocation().getZ());
-        MessageHelper.info(player, "Visibility distance: <gray>" + data.getVisibilityDistance() + " blocks");
+        translator.translate("commands.hologram.info.header")
+                .withPrefix()
+                .replace("name", data.getName())
+                .send(actor.sender());
 
-        if (data instanceof com.fancyinnovations.fancyholograms.api.data.DisplayHologramData displayData) {
+        translator.translate("commands.hologram.info.name")
+                .replace("name", data.getName())
+                .send(actor.sender());
+
+        translator.translate("commands.hologram.info.type")
+                .replace("type", data.getType().name())
+                .send(actor.sender());
+
+        translator.translate("commands.hologram.info.location")
+                .replace("world", data.getWorldName() != null ? data.getWorldName() : "unknown")
+                .replace("x", Formats.COORDINATES_DECIMAL.format(data.getLocation().getX()))
+                .replace("y", Formats.COORDINATES_DECIMAL.format(data.getLocation().getY()))
+                .replace("z", Formats.COORDINATES_DECIMAL.format(data.getLocation().getZ()))
+                .send(actor.sender());
+
+        if (data.getLocation().getWorld() == null) {
+            translator.translate("commands.hologram.info.world_not_loaded")
+                    .send(actor.sender());
+        }
+
+        translator.translate("commands.hologram.info.visibility_distance")
+                .replace("distance", String.valueOf(data.getVisibilityDistance()))
+                .send(actor.sender());
+
+        if (data instanceof DisplayHologramData displayData) {
             Vector3f scale = displayData.getScale();
-            if (scale.x() == scale.y() && scale.y() == scale.z()) {
-                MessageHelper.info(player, "Scale: <gray>x" + displayData.getScale().x());
-            } else {
-                MessageHelper.info(player, "Scale: <gray>" + displayData.getScale().x() + ", " + displayData.getScale().y() + ", " + displayData.getScale().z());
-            }
+            String scaleStr = (scale.x() == scale.y() && scale.y() == scale.z())
+                    ? "x" + scale.x()
+                    : scale.x() + ", " + scale.y() + ", " + scale.z();
 
-            MessageHelper.info(player, "Billboard: <gray>" + displayData.getBillboard().name());
-            MessageHelper.info(player, "Shadow radius: <gray>" + displayData.getShadowRadius());
-            MessageHelper.info(player, "Shadow strength: <gray>" + displayData.getShadowStrength());
+            translator.translate("commands.hologram.info.scale")
+                    .replace("scale", scaleStr)
+                    .send(actor.sender());
+
+            translator.translate("commands.hologram.info.billboard")
+                    .replace("billboard", displayData.getBillboard().name())
+                    .send(actor.sender());
+
+            translator.translate("commands.hologram.info.shadow_radius")
+                    .replace("radius", String.valueOf(displayData.getShadowRadius()))
+                    .send(actor.sender());
+
+            translator.translate("commands.hologram.info.shadow_strength")
+                    .replace("strength", String.valueOf(displayData.getShadowStrength()))
+                    .send(actor.sender());
         }
 
         if (data.getLinkedNpcName() != null) {
-            MessageHelper.info(player, "Linked npc: <gray>" + data.getLinkedNpcName());
+            translator.translate("commands.hologram.info.linked_npc")
+                    .replace("npc", data.getLinkedNpcName())
+                    .send(actor.sender());
         }
 
-        if (data instanceof com.fancyinnovations.fancyholograms.api.data.TextHologramData textData) {
-            MessageHelper.info(player, "Text: ");
+        if (data instanceof TextHologramData textData) {
+            translator.translate("commands.hologram.info.text_header")
+                    .send(actor.sender());
+
             for (String line : textData.getText()) {
-                MessageHelper.info(player, " <reset> " + line);
+                translator.translate("commands.hologram.info.text_line")
+                        .replace("line", line)
+                        .send(actor.sender());
             }
 
-            if (textData.getBackground() != null) {
-                MessageHelper.info(player, "Background: <gray>" + '#' + Integer.toHexString(textData.getBackground().asARGB()));
-            } else {
-                MessageHelper.info(player, "Background: <gray>default");
-            }
+            String bgStr = textData.getBackground() != null
+                    ? "#" + Integer.toHexString(textData.getBackground().asARGB())
+                    : "default";
+            translator.translate("commands.hologram.info.background")
+                    .replace("background", bgStr)
+                    .send(actor.sender());
 
-            MessageHelper.info(player, "Text alignment: <gray>" + textData.getTextAlignment().name());
-            MessageHelper.info(player, "See through: <gray>" + (textData.isSeeThrough() ? "enabled" : "disabled"));
-            MessageHelper.info(player, "Text shadow: <gray>" + (textData.hasTextShadow() ? "enabled" : "disabled"));
+            translator.translate("commands.hologram.info.text_alignment")
+                    .replace("alignment", textData.getTextAlignment().name())
+                    .send(actor.sender());
+
+            translator.translate("commands.hologram.info.see_through")
+                    .replace("enabled", textData.isSeeThrough() ? "enabled" : "disabled")
+                    .send(actor.sender());
+
+            translator.translate("commands.hologram.info.text_shadow")
+                    .replace("enabled", textData.hasTextShadow() ? "enabled" : "disabled")
+                    .send(actor.sender());
+
+            int opacityPercentage = Math.round((Byte.toUnsignedInt(textData.getTextOpacity()) * 100.0f) / 255.0f);
+            translator.translate("commands.hologram.info.text_opacity")
+                    .replace("opacity", String.valueOf(opacityPercentage))
+                    .send(actor.sender());
+
             if (textData.getTextUpdateInterval() == -1) {
-                MessageHelper.info(player, "Update text interval: <gray>not updating");
+                translator.translate("commands.hologram.info.update_text_interval_disabled")
+                        .send(actor.sender());
             } else {
-                MessageHelper.info(player, "Update text interval: <gray>" + textData.getTextUpdateInterval() + " ticks");
+                translator.translate("commands.hologram.info.update_text_interval")
+                        .replace("interval", String.valueOf(textData.getTextUpdateInterval()))
+                        .send(actor.sender());
             }
-        } else if (data instanceof com.fancyinnovations.fancyholograms.api.data.BlockHologramData blockData) {
-            MessageHelper.info(player, "Block: <gray>" + blockData.getBlock().name());
-        } else if (data instanceof com.fancyinnovations.fancyholograms.api.data.ItemHologramData itemData) {
-            MessageHelper.info(player, "Item: <gray>" + itemData.getItemStack().getType().name());
-        }
+        } else if (data instanceof BlockHologramData blockData) {
+            translator.translate("commands.hologram.info.block")
+                    .replace("block", blockData.getBlock().name())
+                    .send(actor.sender());
 
-        return true;
+            java.util.Map<String, String> properties = blockData.getBlockStateProperties();
+            if (!properties.isEmpty()) {
+                String propertiesStr = properties.entrySet().stream()
+                        .map(e -> e.getKey() + "=" + e.getValue())
+                        .collect(java.util.stream.Collectors.joining(", "));
+                translator.translate("commands.hologram.info.blockstate")
+                        .replace("properties", propertiesStr)
+                        .send(actor.sender());
+            }
+        } else if (data instanceof ItemHologramData itemData) {
+            translator.translate("commands.hologram.info.item")
+                    .replace("item", itemData.getItemStack().getType().name())
+                    .send(actor.sender());
+        }
     }
 }

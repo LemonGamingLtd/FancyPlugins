@@ -1,76 +1,59 @@
 package com.fancyinnovations.fancyholograms.commands.hologram;
 
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
-import com.fancyinnovations.fancyholograms.commands.Subcommand;
-import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
+import com.fancyinnovations.fancyholograms.commands.FancyContext;
 import com.fancyinnovations.fancyholograms.util.Formats;
-import com.fancyinnovations.fancyholograms.util.NumberHelper;
-import de.oliver.fancylib.MessageHelper;
 import org.bukkit.Location;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import revxrsal.commands.annotation.*;
+import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import revxrsal.commands.bukkit.annotation.CommandPermission;
 
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
-public class NearbyCMD implements Subcommand {
+public final class NearbyCMD extends FancyContext {
 
-    public static final String INVALID_NEARBY_RANGE = "Provide an integer radius to search for holograms nearby.";
+    public static final NearbyCMD INSTANCE = new NearbyCMD();
 
-    @Override
-    public List<String> tabcompletion(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-        return null;
+    private NearbyCMD() {
     }
 
-    @Override
-    public boolean run(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
+    @Command("hologram nearby <range>")
+    @Description("Shows all holograms nearby in a radius")
+    @CommandPermission("fancyholograms.commands.hologram.nearby")
+    public void nearby(
+            final @NotNull BukkitCommandActor actor,
+            final @Optional @Default("10") @Range(min = 1) int range
+    ) {
+        Player player = actor.requirePlayer();
+        Location playerLocation = player.getLocation().clone();
 
-        if (!(player.hasPermission("fancyholograms.hologram.nearby"))) {
-            MessageHelper.error(player, "You don't have the required permission to see nearby holograms");
-            return false;
-        }
-
-        if (!(player instanceof Player)) {
-            MessageHelper.error(player, "This is a player only command.");
-            return false;
-        }
-
-
-        if (args.length < 2) {
-            MessageHelper.error(player, INVALID_NEARBY_RANGE);
-            return false;
-        }
-
-        Optional<Integer> range = NumberHelper.parseInt(args[1]);
-
-        if (range.isEmpty()) {
-            MessageHelper.error(player, INVALID_NEARBY_RANGE);
-            return false;
-        }
-
-        Location playerLocation = ((Player) player).getLocation().clone();
-
-        List<Map.Entry<Hologram, Double>> nearby = FancyHologramsPlugin.get()
-                .getRegistry()
+        List<Map.Entry<Hologram, Double>> nearby = plugin.getRegistry()
                 .getAllPersistent()
                 .stream()
-                .filter((holo) -> holo.getData().getWorldName().equals(playerLocation.getWorld().getName()))
-                .map((holo) -> Map.entry(holo, holo.getData().getLocation().distance(playerLocation)))
-                .filter((entry) -> entry.getValue() <= range.get())
-                .sorted(Comparator.comparingInt(a -> a.getValue().intValue()))
+                .filter(holo -> holo.getData().getWorldName() != null && holo.getData().getWorldName().equals(playerLocation.getWorld().getName()))
+                .map(holo -> Map.entry(holo, holo.getData().getLocation().distance(playerLocation)))
+                .filter(entry -> entry.getValue() <= range)
+                .sorted(Comparator.comparingDouble(Map.Entry::getValue))
                 .toList();
 
         if (nearby.isEmpty()) {
-            MessageHelper.error(player, "There are no nearby holograms in a radius of %s blocks.".formatted(range.get()));
-            return true;
+            translator.translate("commands.hologram.nearby.none_found")
+                    .withPrefix()
+                    .replace("range", String.valueOf(range))
+                    .send(actor.sender());
+            return;
         }
 
-        MessageHelper.info(player, "<b>Holograms nearby (%s radius)".formatted(range.get()));
-        nearby.forEach((entry) -> {
+        translator.translate("commands.hologram.nearby.header")
+                .withPrefix()
+                .replace("range", String.valueOf(range))
+                .send(actor.sender());
+
+        nearby.forEach(entry -> {
             Hologram holo = entry.getKey();
             double distance = entry.getValue();
 
@@ -79,18 +62,14 @@ public class NearbyCMD implements Subcommand {
                 return;
             }
 
-            MessageHelper.info(player,
-                    "<hover:show_text:'<gray><i>Click to teleport</i></gray>'><click:run_command:'%s'> - %s (%s/%s/%s in %s, %s blocks away)</click></hover>"
-                            .formatted(
-                                    "/hologram teleport " + holo.getData().getName(),
-                                    holo.getData().getName(),
-                                    Formats.DECIMAL.format(location.x()),
-                                    Formats.DECIMAL.format(location.y()),
-                                    Formats.DECIMAL.format(location.z()),
-                                    location.getWorld().getName(),
-                                    Formats.DECIMAL.format(distance)
-                            ));
+            translator.translate("commands.hologram.nearby.entry")
+                    .replace("name", holo.getData().getName())
+                    .replace("x", Formats.COORDINATES_DECIMAL.format(location.x()))
+                    .replace("y", Formats.COORDINATES_DECIMAL.format(location.y()))
+                    .replace("z", Formats.COORDINATES_DECIMAL.format(location.z()))
+                    .replace("world", location.getWorld().getName())
+                    .replace("distance", Formats.COORDINATES_DECIMAL.format(distance))
+                    .send(actor.sender());
         });
-        return true;
     }
 }

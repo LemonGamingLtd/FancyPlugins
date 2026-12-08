@@ -17,7 +17,7 @@ import de.oliver.fancyholograms.api.hologram.Hologram;
 import de.oliver.fancyholograms.commands.FancyHologramsCMD;
 import de.oliver.fancyholograms.commands.FancyHologramsTestCMD;
 import de.oliver.fancyholograms.commands.HologramCMD;
-import de.oliver.fancyholograms.hologram.version.*;
+import de.oliver.fancyholograms.hologram.version.HologramImpl;
 import de.oliver.fancyholograms.listeners.*;
 import de.oliver.fancyholograms.storage.FlatFileHologramStorage;
 import de.oliver.fancyholograms.storage.converter.FHConversionRegistry;
@@ -70,7 +70,7 @@ public final class FancyHolograms extends JavaPlugin implements FancyHologramsPl
     );
     private FancyAnalyticsAPI fancyAnalytics;
     private HologramConfiguration configuration = new FancyHologramsConfiguration();
-    private HologramStorage hologramStorage = new FlatFileHologramStorage();
+    private HologramStorage hologramStorage;
     private @Nullable HologramManagerImpl hologramsManager;
 
     public FancyHolograms() {
@@ -94,6 +94,7 @@ public final class FancyHolograms extends JavaPlugin implements FancyHologramsPl
                 List.of(consoleAppender, jsonAppender),
                 List.of(new PluginMiddleware(this))
         );
+        this.hologramStorage = new FlatFileHologramStorage(fancyLogger);
     }
 
     public static @NotNull FancyHolograms get() {
@@ -109,16 +110,13 @@ public final class FancyHolograms extends JavaPlugin implements FancyHologramsPl
         final var adapter = resolveHologramAdapter();
 
         if (adapter == null) {
-            List<String> supportedVersions = new ArrayList<>(List.of("1.19.4", "1.20", "1.20.1", "1.20.2", "1.20.3", "1.20.4"));
-            supportedVersions.addAll(ServerVersion.getSupportedVersions());
-
             fancyLogger.warn("""
                     --------------------------------------------------
                     Unsupported minecraft server version.
                     Please update the server to one of (%s).
                     Disabling the FancyHolograms plugin.
                     --------------------------------------------------
-                    """.formatted(String.join(" / ", supportedVersions)));
+                    """.formatted(String.join(" / ", ServerVersion.getSupportedVersions())));
             Bukkit.getPluginManager().disablePlugin(this);
             return;
         }
@@ -248,6 +246,7 @@ public final class FancyHolograms extends JavaPlugin implements FancyHologramsPl
         }
     }
 
+    @Override
     public ScheduledExecutorService getHologramThread() {
         return hologramThread;
     }
@@ -264,13 +263,7 @@ public final class FancyHolograms extends JavaPlugin implements FancyHologramsPl
             return HologramImpl::new;
         }
 
-        return switch (version) {
-            case "1.20.3", "1.20.4" -> Hologram1_20_4::new;
-            case "1.20.2" -> Hologram1_20_2::new;
-            case "1.20", "1.20.1" -> Hologram1_20_1::new;
-            case "1.19.4" -> Hologram1_19_4::new;
-            default -> null;
-        };
+        return null;
     }
 
     public void reloadCommands() {
@@ -291,10 +284,8 @@ public final class FancyHolograms extends JavaPlugin implements FancyHologramsPl
 
     private void registerListeners() {
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
-        getServer().getPluginManager().registerEvents(new WorldListener(), this);
-        if (Bukkit.getMinecraftVersion().equals("1.21.4") || Bukkit.getMinecraftVersion().equals("1.21.5") || Bukkit.getMinecraftVersion().equals("1.21.6") || Bukkit.getMinecraftVersion().equals("1.21.7") || Bukkit.getMinecraftVersion().equals("1.21.8")) {
-            getServer().getPluginManager().registerEvents(new PlayerLoadedListener(), this);
-        }
+        getServer().getPluginManager().registerEvents(new WorldListener(this), this);
+        getServer().getPluginManager().registerEvents(new PlayerLoadedListener(this), this);
 
         if (PluginUtils.isFancyNpcsEnabled()) {
             getServer().getPluginManager().registerEvents(new NpcListener(this), this);
@@ -367,9 +358,9 @@ public final class FancyHolograms extends JavaPlugin implements FancyHologramsPl
         }));
 
         fancyAnalytics.registerNumberMetric(new MetricSupplier<>("amount_holograms", () -> (double) hologramsManager.getHolograms().size()));
-        fancyAnalytics.registerStringMetric(new MetricSupplier<>("enabled_update_notifications", () -> configuration.areVersionNotificationsEnabled() ? "true" : "false"));
-        fancyAnalytics.registerStringMetric(new MetricSupplier<>("fflag_disable_holograms_for_bedrock_players", () -> FHFeatureFlags.DISABLE_HOLOGRAMS_FOR_BEDROCK_PLAYERS.isEnabled() ? "true" : "false"));
-        fancyAnalytics.registerStringMetric(new MetricSupplier<>("using_development_build", () -> versionConfig.isDevelopmentBuild() ? "true" : "false"));
+        fancyAnalytics.registerStringMetric(new MetricSupplier<>("enabled_update_notifications", () -> Boolean.toString(configuration.areVersionNotificationsEnabled())));
+        fancyAnalytics.registerStringMetric(new MetricSupplier<>("fflag_disable_holograms_for_bedrock_players", () -> Boolean.toString(FHFeatureFlags.DISABLE_HOLOGRAMS_FOR_BEDROCK_PLAYERS.isEnabled())));
+        fancyAnalytics.registerStringMetric(new MetricSupplier<>("using_development_build", () -> Boolean.toString(versionConfig.isDevelopmentBuild())));
 
         fancyAnalytics.registerStringArrayMetric(new MetricSupplier<>("hologram_type", () -> {
             if (hologramsManager == null) {

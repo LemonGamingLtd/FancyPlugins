@@ -2,54 +2,47 @@ package com.fancyinnovations.fancyholograms.commands.hologram;
 
 import com.fancyinnovations.fancyholograms.api.events.HologramCreateEvent;
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
-import com.fancyinnovations.fancyholograms.commands.Subcommand;
-import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
-import de.oliver.fancylib.MessageHelper;
+import com.fancyinnovations.fancyholograms.commands.FancyContext;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import revxrsal.commands.annotation.Command;
+import revxrsal.commands.annotation.Description;
+import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import revxrsal.commands.bukkit.annotation.CommandPermission;
 
-import java.util.List;
+public final class CopyCMD extends FancyContext {
 
-public class CopyCMD implements Subcommand {
+    public static final CopyCMD INSTANCE = new CopyCMD();
 
-    @Override
-    public List<String> tabcompletion(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-        return null;
+    private CopyCMD() {
     }
 
-    @Override
-    public boolean run(@NotNull CommandSender sender, @Nullable Hologram hologram, @NotNull String[] args) {
-        if (!(sender.hasPermission("fancyholograms.hologram.copy"))) {
-            MessageHelper.error(sender, "You don't have the required permission to clone a hologram");
-            return false;
-        }
-
-        if (!(sender instanceof Player player)) {
-            MessageHelper.error(sender, "You must be a sender to use this command");
-            return false;
-        }
-
-
-        if (args.length < 3) {
-            MessageHelper.error(sender, "Wrong usage: /hologram help");
-            return false;
-        }
-
-        String name = args[2];
-
-        if (FancyHologramsPlugin.get().getRegistry().get(name).isPresent()) {
-            MessageHelper.error(sender, "There already exists a hologram with this name");
-            return false;
+    @Command("hologram copy <hologram> <name>")
+    @Description("Copies a hologram")
+    @CommandPermission("fancyholograms.commands.hologram.copy")
+    public void copy(
+            final @NotNull BukkitCommandActor actor,
+            final @NotNull Hologram hologram,
+            final @NotNull String name
+    ) {
+        if (plugin.getRegistry().get(name).isPresent()) {
+            translator.translate("commands.hologram.create.already_exists")
+                    .withPrefix()
+                    .replace("name", name)
+                    .send(actor.sender());
+            return;
         }
 
         if (name.contains(".")) {
-            MessageHelper.error(sender, "The name of the hologram cannot contain a dot");
-            return false;
+            translator.translate("commands.hologram.create.no_dot")
+                    .withPrefix()
+                    .send(actor.sender());
+            return;
         }
+
+        Player player = actor.requirePlayer();
 
         final var data = hologram.getData().copy(name);
         Location originalLocation = data.getLocation();
@@ -57,24 +50,29 @@ public class CopyCMD implements Subcommand {
         location.setPitch(originalLocation.getPitch());
         location.setYaw(originalLocation.getYaw());
         data.setLocation(location);
+        data.setFilePath(name);
 
-        final var copy = FancyHologramsPlugin.get().getHologramFactory().apply(data);
+        final var copy = plugin.getHologramFactory().apply(data);
+        copy.getData().setHasChanges(true);
 
         if (!new HologramCreateEvent(copy, player).callEvent()) {
-            MessageHelper.error(sender, "Creating the copied hologram was cancelled");
-            return false;
+            translator.translate("commands.hologram.create.canceled")
+                    .withPrefix()
+                    .send(actor.sender());
+            return;
         }
 
-        FancyHologramsPlugin.get().getController().refreshHologram(copy, Bukkit.getOnlinePlayers());
+        plugin.getController().refreshHologram(copy, Bukkit.getOnlinePlayers());
+        plugin.getRegistry().register(copy);
 
-        FancyHologramsPlugin.get().getRegistry().register(copy);
-
-        if (FancyHologramsPlugin.get().getHologramConfiguration().isSaveOnChangedEnabled()) {
-            FancyHologramsPlugin.get().getStorage().save(hologram.getData());
+        if (config.isSaveOnChangedEnabled()) {
+            plugin.getStorage().save(copy.getData());
         }
 
-        MessageHelper.success(sender, "Copied the hologram");
-        return true;
-
+        translator.translate("commands.hologram.copy.success")
+                .withPrefix()
+                .replace("hologram", hologram.getData().getName())
+                .replace("name", name)
+                .send(actor.sender());
     }
 }

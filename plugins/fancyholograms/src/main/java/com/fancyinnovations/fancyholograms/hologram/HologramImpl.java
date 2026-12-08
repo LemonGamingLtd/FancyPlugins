@@ -1,15 +1,22 @@
 package com.fancyinnovations.fancyholograms.hologram;
 
 import com.fancyinnovations.fancyholograms.api.FancyHolograms;
+import com.fancyinnovations.fancyholograms.api.data.BlockHologramData;
 import com.fancyinnovations.fancyholograms.api.data.HologramData;
+import com.fancyinnovations.fancyholograms.api.data.ItemHologramData;
+import com.fancyinnovations.fancyholograms.api.data.TextHologramData;
+import com.fancyinnovations.fancyholograms.api.data.property.CustomComponentProviderTrait;
+import com.fancyinnovations.fancyholograms.api.data.property.HologramRotation;
 import com.fancyinnovations.fancyholograms.api.events.HologramDespawnEvent;
 import com.fancyinnovations.fancyholograms.api.events.HologramSpawnEvent;
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
 import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
+import com.fancyinnovations.fancyholograms.storage.json.JsonAdapter;
 import com.fancyinnovations.fancyholograms.util.PluginUtils;
 import com.viaversion.viaversion.api.Via;
 import de.oliver.fancysitula.api.entities.*;
 import de.oliver.fancysitula.factories.FancySitula;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Quaternionf;
@@ -21,6 +28,10 @@ public final class HologramImpl extends Hologram {
     public HologramImpl(@NotNull final HologramData data) {
         super(data);
 
+        createFsDisplay();
+    }
+
+    private void createFsDisplay() {
         final var location = data.getLocation();
         if (!location.isWorldLoaded()) {
             return;
@@ -33,7 +44,6 @@ public final class HologramImpl extends Hologram {
         }
     }
 
-
     @Override
     public void spawnTo(@NotNull final Player player) {
         if (!new HologramSpawnEvent(this, player).callEvent()) {
@@ -41,11 +51,15 @@ public final class HologramImpl extends Hologram {
         }
 
         if (fsDisplay == null) {
-            return; // could not be created, nothing to show
+            createFsDisplay();
+            if (fsDisplay == null) {
+                return; // could not be created, nothing to show
+            }
         }
 
         // this implies that the world is loaded
         if (!data.getWorldName().equals(player.getLocation().getWorld().getName())) {
+            this.viewers.remove(player.getUniqueId());
             return;
         }
 
@@ -57,13 +71,13 @@ public final class HologramImpl extends Hologram {
             }
         }
 
+        syncWithData();
+
         FS_RealPlayer fsPlayer = new FS_RealPlayer(player);
         FancySitula.ENTITY_FACTORY.spawnEntityFor(fsPlayer, fsDisplay);
 
         this.viewers.add(player.getUniqueId());
         updateFor(player);
-
-        data.getTraitTrait().onSpawn(player);
     }
 
     @Override
@@ -73,6 +87,7 @@ public final class HologramImpl extends Hologram {
         }
 
         if (!data.getWorldName().equals(player.getLocation().getWorld().getName())) {
+            this.viewers.remove(player.getUniqueId());
             return;
         }
 
@@ -84,10 +99,7 @@ public final class HologramImpl extends Hologram {
         FancySitula.ENTITY_FACTORY.despawnEntityFor(fsPlayer, fsDisplay);
 
         this.viewers.remove(player.getUniqueId());
-
-        data.getTraitTrait().onDespawn(player);
     }
-
 
     @Override
     public void updateFor(@NotNull final Player player) {
@@ -96,14 +108,15 @@ public final class HologramImpl extends Hologram {
         }
 
         if (!data.getWorldName().equals(player.getLocation().getWorld().getName())) {
+            this.viewers.remove(player.getUniqueId());
             return;
         }
-
-        syncWithData();
 
         if (!isViewer(player)) {
             return;
         }
+
+        syncWithData();
 
         FS_RealPlayer fsPlayer = new FS_RealPlayer(player);
 
@@ -119,10 +132,27 @@ public final class HologramImpl extends Hologram {
 
 
         if (fsDisplay instanceof FS_TextDisplay textDisplay) {
-            textDisplay.setText(getShownText(player));
+
+            // use custom component provider if available
+            if (data.getTraitTrait().isTraitAttached(CustomComponentProviderTrait.class)) {
+                CustomComponentProviderTrait customComponentProvider = data.getTraitTrait().getTrait(CustomComponentProviderTrait.class);
+                assert customComponentProvider != null;
+                textDisplay.setText(customComponentProvider.getComponentForPlayer(player));
+            } else {
+                textDisplay.setText(getShownText(player));
+            }
         }
 
         FancySitula.ENTITY_FACTORY.setEntityDataFor(fsPlayer, fsDisplay);
+    }
+
+    @Override
+    public Object toJson() {
+        return switch (data.getType()) {
+            case TEXT -> JsonAdapter.toUnion((TextHologramData) data);
+            case ITEM -> JsonAdapter.toUnion((ItemHologramData) data);
+            case BLOCK -> JsonAdapter.toUnion((BlockHologramData) data);
+        };
     }
 
     private void syncWithData() {
@@ -131,12 +161,24 @@ public final class HologramImpl extends Hologram {
         }
 
         // location data
-        final var location = data.getLocation();
-        fsDisplay.setLocation(location);
+        final Location location = data.getLocation();
+        if (FancyHologramsPlugin.get().getFHConfiguration().isHologramRotationImprovementEnabled()) {
+            fsDisplay.setLocation(location.clone().setRotation(0, 0));
+
+            // set yaw and pitch
+            HologramRotation rot = new HologramRotation(location.getYaw() + 180, location.getPitch(), 0);
+            fsDisplay.setLeftRotation(rot.getQuaternion());
+        } else {
+            fsDisplay.setLocation(location);
+        }
+
 
         if (fsDisplay instanceof FS_TextDisplay textDisplay && data instanceof com.fancyinnovations.fancyholograms.api.data.TextHologramData textData) {
             // line width
             textDisplay.setLineWidth(Hologram.LINE_WIDTH);
+
+            // opacity
+            textDisplay.setTextOpacity(textData.getTextOpacity());
 
             // background
             final var background = textData.getBackground();
@@ -167,7 +209,9 @@ public final class HologramImpl extends Hologram {
             // block
 
 //            BlockType blockType = RegistryAccess.registryAccess().getRegistry(RegistryKey.BLOCK).get(blockData.getBlock().getKey());
-            blockDisplay.setBlock(blockData.getBlock().createBlockData().createBlockState());
+            if (blockData.getBlockData() != null) {
+                blockDisplay.setBlock(blockData.getBlockData().createBlockState());
+            }
         }
 
         if (data instanceof com.fancyinnovations.fancyholograms.api.data.DisplayHologramData displayData) {
@@ -186,12 +230,36 @@ public final class HologramImpl extends Hologram {
             // entity transformation
             fsDisplay.setTranslation(displayData.getTranslation());
             fsDisplay.setScale(displayData.getScale());
-            fsDisplay.setLeftRotation(new Quaternionf());
-            fsDisplay.setRightRotation(new Quaternionf());
+            if (!FancyHologramsPlugin.get().getFHConfiguration().isHologramRotationImprovementEnabled()) {
+                fsDisplay.setLeftRotation(new Quaternionf());
+                fsDisplay.setRightRotation(new Quaternionf());
+            }
 
             // entity shadow
             fsDisplay.setShadowRadius(displayData.getShadowRadius());
             fsDisplay.setShadowStrength(displayData.getShadowStrength());
+
+            // glowing
+            if (displayData.getGlowingColor() != null && displayData.getGlowingColor() != de.oliver.fancylib.colors.GlowingColor.DISABLED && displayData.getGlowingColor().getColor() != null) {
+                byte currentFlags = 0;
+                try {
+                    currentFlags = fsDisplay.getSharedFlags();
+                } catch (NullPointerException e) {
+
+                }
+                fsDisplay.setSharedFlags((byte) (currentFlags | 0x40));
+
+                fsDisplay.setGlowColorOverride(displayData.getGlowingColor().getColor().value());
+            } else {
+                try {
+                    byte currentFlags = fsDisplay.getSharedFlags();
+                    fsDisplay.setSharedFlags((byte) (currentFlags & ~0x40));
+                } catch (NullPointerException e) {
+
+                }
+
+                fsDisplay.setGlowColorOverride(-1);
+            }
 
             fsDisplay.setViewRange(displayData.getVisibilityDistance());
         }

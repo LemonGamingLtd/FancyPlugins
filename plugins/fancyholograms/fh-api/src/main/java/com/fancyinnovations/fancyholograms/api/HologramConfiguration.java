@@ -38,6 +38,20 @@ public interface HologramConfiguration {
     int getDefaultVisibilityDistance();
 
     /**
+     * Returns the delay after player join before holograms are spawned.
+     *
+     * @return The spawn delay on player join in milliseconds.
+     */
+    int getSpawnDelayOnJoin();
+
+    /**
+     * Returns whether holograms should be refreshed on player locale change.
+     *
+     * @return Whether holograms should be refreshed on player locale change.
+     */
+    boolean isRefreshHologramsOnLocaleChangeEnabled();
+
+    /**
      * Returns whether the plugin should register its commands.
      *
      * @return {@code true} if the plugin should register its commands, {@code false} otherwise.
@@ -73,9 +87,36 @@ public interface HologramConfiguration {
     boolean isHologramsForOldClientsEnabled();
 
     /**
-     * Returns whether the plugin uses lamp commands.
+     * Returns whether the Folia visibility fix is enabled.
      *
-     * @return {@code true} if the plugin uses lamp commands, {@code false} otherwise.
+     * @return {@code true} if the Folia visibility fix is enabled, {@code false} otherwise.
      */
-    boolean useLampCommands();
+    boolean isFoliaVisibilityFixEnabled();
+
+    /**
+     * @return Whether the hologram rotation improvement is enabled.
+     */
+    boolean isHologramRotationImprovementEnabled();
+
+
+    /**
+     * Returns the interval at which holograms check for text updates.
+     *
+     * @return The hologram update interval in milliseconds.
+     */
+    int getHologramUpdateInterval();
+
+    /**
+     * Returns the interval at which backups are created.
+     *
+     * @return The backup interval in hours.
+     */
+    int getBackupInterval();
+
+    /**
+     * Returns how long backups are kept
+     *
+     * @return The backup retention in days.
+     */
+    int getBackupRetention();
 }

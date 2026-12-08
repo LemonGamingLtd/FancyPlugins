@@ -1,0 +1,2 @@
+- Added an option to refresh holograms on player's locale change
+- Performance improvements and optimizations

@@ -1,7 +1,0 @@
----
-icon: dot
----
-
-# FancyVisuals
-
-TODO

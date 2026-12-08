@@ -1,0 +1,1 @@
+- Fixed missing dialog ID placeholder replacement when unregistering a dialog was cancelled

@@ -2,6 +2,8 @@ package com.fancyinnovations.fancyholograms.listeners;
 
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
 import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -9,7 +11,12 @@ import org.bukkit.event.player.*;
 import org.bukkit.event.player.PlayerResourcePackStatusEvent.Status;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 public final class PlayerListener implements Listener {
 
@@ -19,7 +26,7 @@ public final class PlayerListener implements Listener {
 
     public PlayerListener(@NotNull final FancyHologramsPlugin plugin) {
         this.plugin = plugin;
-        this.loadingResourcePacks = new HashMap<>();
+        this.loadingResourcePacks = new ConcurrentHashMap<>();
     }
 
     // For 1.20.2 and higher this method returns actual pack identifier, while for older versions, the identifier is a dummy UUID full of zeroes.
@@ -35,12 +42,16 @@ public final class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(@NotNull final PlayerJoinEvent event) {
-        FancyHologramsPlugin.get().getHologramThread().submit(() -> {
-            for (final var hologram : this.plugin.getRegistry().getAll()) {
-                hologram.removeViewer(event.getPlayer().getUniqueId());
-                FancyHologramsPlugin.get().getController().refreshHologram(hologram, event.getPlayer());
-            }
-        });
+        FancyHologramsPlugin.get().getHologramThread().schedule(() -> {
+                    for (final var hologram : this.plugin.getRegistry().getAll()) {
+                        hologram.despawnFrom(event.getPlayer());
+                        hologram.removeViewer(event.getPlayer().getUniqueId());
+                        FancyHologramsPlugin.get().getController().refreshHologram(hologram, event.getPlayer());
+                    }
+                },
+                FancyHologramsPlugin.get().getHologramConfiguration().getSpawnDelayOnJoin(),
+                TimeUnit.MILLISECONDS
+        );
 
         if (!this.plugin.getHologramConfiguration().areVersionNotificationsMuted() && event.getPlayer().hasPermission("fancyholograms.admin")) {
             FancyHologramsPlugin.get().getHologramThread().submit(() -> FancyHologramsPlugin.get().getVersionConfig().checkVersionAndDisplay(event.getPlayer(), true));
@@ -55,6 +66,20 @@ public final class PlayerListener implements Listener {
                 FancyHologramsPlugin.get().getController().refreshHologram(hologram, event.getPlayer());
             }
         });
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(@NotNull final PlayerRespawnEvent event) {
+        FancyHologramsPlugin.get().getHologramThread().schedule(() -> {
+                    for (final var hologram : this.plugin.getRegistry().getAll()) {
+                        hologram.despawnFrom(event.getPlayer());
+                        hologram.removeViewer(event.getPlayer().getUniqueId());
+                        FancyHologramsPlugin.get().getController().refreshHologram(hologram, event.getPlayer());
+                    }
+                },
+                FancyHologramsPlugin.get().getHologramConfiguration().getSpawnDelayOnJoin(),
+                TimeUnit.MILLISECONDS
+        );
     }
 
     @EventHandler(priority = EventPriority.MONITOR)
@@ -102,6 +127,25 @@ public final class PlayerListener implements Listener {
                 });
             }
         }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onPlayerLocaleChange(@NotNull final PlayerLocaleChangeEvent event) {
+        if (!this.plugin.getFHConfiguration().isRefreshHologramsOnLocaleChangeEnabled())
+            return;
+
+        Player player = event.getPlayer();
+
+        Bukkit.getScheduler().runTaskLater(this.plugin, () -> {
+            if (!player.isOnline())
+                return;
+
+            this.plugin.getHologramThread().submit(() -> {
+                for (final Hologram hologram : this.plugin.getRegistry().getAll()) {
+                    this.plugin.getController().refreshHologram(hologram, player);
+                }
+            });
+        }, 1L);
     }
 
 }

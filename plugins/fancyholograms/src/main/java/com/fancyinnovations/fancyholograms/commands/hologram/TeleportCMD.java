@@ -1,47 +1,51 @@
 package com.fancyinnovations.fancyholograms.commands.hologram;
 
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
-import com.fancyinnovations.fancyholograms.commands.Subcommand;
-import de.oliver.fancylib.MessageHelper;
-import org.bukkit.command.CommandSender;
+import com.fancyinnovations.fancyholograms.commands.FancyContext;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import revxrsal.commands.annotation.Command;
+import revxrsal.commands.annotation.Description;
+import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import revxrsal.commands.bukkit.annotation.CommandPermission;
 
-import java.util.List;
+public final class TeleportCMD extends FancyContext {
 
-public class TeleportCMD implements Subcommand {
+    public static final TeleportCMD INSTANCE = new TeleportCMD();
 
-    @Override
-    public List<String> tabcompletion(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-        return null;
+    private TeleportCMD() {
     }
 
-    @Override
-    public boolean run(@NotNull CommandSender sender, @Nullable Hologram hologram, @NotNull String[] args) {
-
-        if (!(sender.hasPermission("fancyholograms.hologram.teleport"))) {
-            MessageHelper.error(sender, "You don't have the required permission to teleport you to a hologram");
-            return false;
-        }
-
-        if (!(sender instanceof Player player)) {
-            MessageHelper.error(sender, "You must be a sender to use this command");
-            return false;
-        }
-
-        final var location = hologram.getData().getLocation();
+    @Command("hologram teleport <hologram>")
+    @Description("Teleports you to a hologram")
+    @CommandPermission("fancyholograms.commands.hologram.teleport")
+    public void teleport(
+            final @NotNull BukkitCommandActor actor,
+            final @NotNull Hologram hologram
+    ) {
+        Player player = actor.requirePlayer();
+        Location location = hologram.getData().getLocation();
 
         if (location == null || location.getWorld() == null) {
-            MessageHelper.error(player, "Could not teleport to the hologram");
-            return false;
+            translator.translate("commands.hologram.teleport.world_not_loaded")
+                    .withPrefix()
+                    .send(actor.sender());
+            return;
         }
 
         player.teleportAsync(location).thenAccept(success -> {
-            if (success) MessageHelper.success(player, "Teleported you to the hologram");
-            else MessageHelper.error(player, "Could not teleport to the hologram");
+            if (success) {
+                translator.translate("commands.hologram.teleport.success")
+                        .withPrefix()
+                        .replace("hologram", hologram.getData().getName())
+                        .send(player);
+            } else {
+                translator.translate("commands.hologram.teleport.failed")
+                        .withPrefix()
+                        .replace("hologram", hologram.getData().getName())
+                        .send(player);
+            }
         });
-
-        return true;
     }
 }

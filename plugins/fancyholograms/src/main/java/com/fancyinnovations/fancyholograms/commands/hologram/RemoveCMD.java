@@ -3,40 +3,40 @@ package com.fancyinnovations.fancyholograms.commands.hologram;
 import com.fancyinnovations.fancyholograms.api.FancyHolograms;
 import com.fancyinnovations.fancyholograms.api.events.HologramDeleteEvent;
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
-import com.fancyinnovations.fancyholograms.commands.Subcommand;
-import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
-import de.oliver.fancylib.MessageHelper;
-import org.bukkit.command.CommandSender;
+import com.fancyinnovations.fancyholograms.commands.FancyContext;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import revxrsal.commands.annotation.Command;
+import revxrsal.commands.annotation.Description;
+import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import revxrsal.commands.bukkit.annotation.CommandPermission;
 
-import java.util.List;
+public final class RemoveCMD extends FancyContext {
 
-public class RemoveCMD implements Subcommand {
+    public static final RemoveCMD INSTANCE = new RemoveCMD();
 
-    @Override
-    public List<String> tabcompletion(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-        return null;
+    private RemoveCMD() {
     }
 
-    @Override
-    public boolean run(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-
-        if (!(player.hasPermission("fancyholograms.hologram.remove"))) {
-            MessageHelper.error(player, "You don't have the required permission to remove a hologram");
-            return false;
-        }
-
-        if (!new HologramDeleteEvent(hologram, player).callEvent()) {
-            MessageHelper.error(player, "Removing the hologram was cancelled");
-            return false;
+    @Command("hologram remove <hologram>")
+    @Description("Removes a hologram")
+    @CommandPermission("fancyholograms.commands.hologram.remove")
+    public void remove(
+            final @NotNull BukkitCommandActor actor,
+            final @NotNull Hologram hologram
+    ) {
+        if (!new HologramDeleteEvent(hologram, actor.sender()).callEvent()) {
+            translator.translate("commands.hologram.remove.cancelled")
+                    .withPrefix()
+                    .send(actor.sender());
+            return;
         }
 
         FancyHolograms.get().getHologramThread().submit(() -> {
-            FancyHologramsPlugin.get().getRegistry().unregister(hologram);
-            MessageHelper.success(player, "Removed the hologram");
+            plugin.getRegistry().unregister(hologram);
+            translator.translate("commands.hologram.remove.success")
+                    .withPrefix()
+                    .replace("hologram", hologram.getData().getName())
+                    .send(actor.sender());
         });
-
-        return true;
     }
 }

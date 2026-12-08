@@ -1,78 +1,80 @@
 package com.fancyinnovations.fancyholograms.commands.hologram;
 
-import com.google.common.primitives.Ints;
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
-import com.fancyinnovations.fancyholograms.commands.Subcommand;
-import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
+import com.fancyinnovations.fancyholograms.commands.FancyContext;
 import com.fancyinnovations.fancyholograms.util.Formats;
-import de.oliver.fancylib.MessageHelper;
-import org.bukkit.command.CommandSender;
+import org.bukkit.Location;
 import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import revxrsal.commands.annotation.Command;
+import revxrsal.commands.annotation.Default;
+import revxrsal.commands.annotation.Description;
+import revxrsal.commands.annotation.Optional;
+import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import revxrsal.commands.bukkit.annotation.CommandPermission;
 
-import java.util.List;
+import java.util.Collection;
 
-public class ListCMD implements Subcommand {
+public final class ListCMD extends FancyContext {
 
-    @Override
-    public List<String> tabcompletion(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-        return null;
+    public static final ListCMD INSTANCE = new ListCMD();
+
+    private ListCMD() {
     }
 
-    @Override
-    public boolean run(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-
-        if (!(player.hasPermission("fancyholograms.hologram.list"))) {
-            MessageHelper.error(player, "You don't have the required permission to list the holograms");
-            return false;
-        }
-
-        final var holograms = FancyHologramsPlugin.get().getRegistry().getAllPersistent();
+    @Command({"hologram list"})
+    @Description("Shows a list of all currently loaded holograms")
+    @CommandPermission("fancyholograms.commands.hologram.list")
+    public void list(
+            final @NotNull BukkitCommandActor actor,
+            final @Optional @Default("1") Integer page
+    ) {
+        Collection<Hologram> holograms = plugin.getRegistry().getAllPersistent();
 
         if (holograms.isEmpty()) {
-            MessageHelper.warning(player, "There are no holograms. Use '/hologram create' to create one");
-        } else {
-            int page;
-            if (args.length < 2) {
-                page = 1;
-            } else {
-                final var index = Ints.tryParse(args[1]);
-                if (index == null) {
-                    MessageHelper.error(player, "Could not parse page number");
-                    return false;
-                }
-                page = index;
-            }
-
-            var pages = holograms.size() / 10 + 1;
-            if (page > pages) {
-                MessageHelper.error(player, "Page %s does not exist".formatted(page));
-                return true;
-            }
-            MessageHelper.info(player, "<b>List of holograms:</b>");
-            MessageHelper.info(player, "<b>Page %s/%s</b>".formatted(page, pages));
-            holograms.stream()
-                    .skip((page - 1) * 10)
-                    .limit(10)
-                    .forEach(holo -> {
-                        final var location = holo.getData().getLocation();
-                        if (location == null || holo.getData().getWorldName() == null) {
-                            return;
-                        }
-
-                        MessageHelper.info(player,
-                                "<hover:show_text:'<gray><i>Click to teleport</i></gray>'><click:run_command:'%s'> - %s (%s/%s/%s in %s)</click></hover>"
-                                        .formatted("/hologram teleport " + holo.getData().getName(),
-                                                holo.getData().getName(),
-                                                Formats.DECIMAL.format(location.x()),
-                                                Formats.DECIMAL.format(location.y()),
-                                                Formats.DECIMAL.format(location.z()),
-                                                holo.getData().getWorldName()
-                                        ));
-                    });
-
+            translator.translate("commands.hologram.list.empty")
+                    .withPrefix()
+                    .send(actor.sender());
+            return;
         }
 
-        return true;
+        int actualPage = (page == null || page < 1) ? 1 : page;
+        int totalPages = (holograms.size() + 9) / 10;
+
+        if (actualPage > totalPages) {
+            translator.translate("commands.hologram.list.page_out_of_bounds")
+                    .withPrefix()
+                    .replace("page", String.valueOf(actualPage))
+                    .replace("max", String.valueOf(totalPages))
+                    .send(actor.sender());
+            return;
+        }
+
+        translator.translate("commands.hologram.list.header")
+                .withPrefix()
+                .replace("count", String.valueOf(holograms.size()))
+                .send(actor.sender());
+
+        translator.translate("commands.hologram.list.page")
+                .replace("page", String.valueOf(actualPage))
+                .replace("pages", String.valueOf(totalPages))
+                .send(actor.sender());
+
+        holograms.stream()
+                .skip((actualPage - 1) * 10L)
+                .limit(10)
+                .forEach(holo -> {
+                    Location location = holo.getData().getLocation();
+                    if (holo.getData().getWorldName() == null) {
+                        return;
+                    }
+                    translator.translate("commands.hologram.list.entry")
+                            .replace("name", holo.getData().getName())
+                            .replace("type", holo.getData().getType().name())
+                            .replace("x", Formats.COORDINATES_DECIMAL.format(location.x()))
+                            .replace("y", Formats.COORDINATES_DECIMAL.format(location.y()))
+                            .replace("z", Formats.COORDINATES_DECIMAL.format(location.z()))
+                            .replace("world", holo.getData().getWorldName())
+                            .send(actor.sender());
+                });
     }
 }

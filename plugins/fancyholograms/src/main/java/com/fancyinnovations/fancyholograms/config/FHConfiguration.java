@@ -15,14 +15,23 @@ public final class FHConfiguration implements HologramConfiguration {
 
     public static final String SAVE_ON_CHANGED_PATH = "settings.saving.save_on_changed";
     public static final String VISIBILITY_DISTANCE_PATH = "settings.visibility_distance";
+    public static final String SPAWN_DELAY_ON_JOIN_PATH = "settings.spawn_delay_on_join_ms";
+    public static final String REFRESH_HOLOGRAMS_ON_LOCALE_CHANGE_PATH = "settings.refresh_holograms_on_locale_change";
 
     public static final String REGISTER_COMMANDS_PATH = "settings.register_commands";
 
     public static final String LANGUAGE_PATH = "settings.language";
 
+    public static final String HOLOGRAM_UPDATE_INTERVAL_PATH = "settings.performance.hologram_update_interval_ms";
+
+    public static final String BACKUP_INTERVAL_PATH = "settings.backups.interval";
+    public static final String BACKUP_RETENTION_PATH = "settings.backups.retention";
+
     public static final String DISABLE_HOLOGRAMS_FOR_BEDROCK_PLAYERS_PATH = "experimental_features.disable_holograms_for_bedrock_players";
     public static final String DISABLE_HOLOGRAMS_FOR_OLD_CLIENTS = "experimental_features.disable_holograms_for_old_clients";
     public static final String USE_LAMP_COMMANDS = "experimental_features.use_lamp_commands";
+    public static final String ENABLE_FOLIA_VISIBILITY_FIX = "experimental_features.enable_folia_visibility_fix";
+    public static final String ENABLE_ROTATION_IMPROVEMENT = "experimental_features.enable_rotation_improvement";
 
     private static final String CONFIG_FILE_PATH = "plugins/FancyHolograms/config.yml";
     private Config config;
@@ -85,6 +94,24 @@ public final class FHConfiguration implements HologramConfiguration {
         ));
 
         config.addField(new ConfigField<>(
+                SPAWN_DELAY_ON_JOIN_PATH,
+                "The delay after player join before holograms are spawned, in milliseconds.",
+                false,
+                300,
+                false,
+                Integer.class
+        ));
+
+        config.addField(new ConfigField<>(
+            REFRESH_HOLOGRAMS_ON_LOCALE_CHANGE_PATH,
+            "When enabled, holograms will be refreshed for a player when they change their locale.",
+            false,
+            false,
+            false,
+            Boolean.class
+        ));
+
+        config.addField(new ConfigField<>(
                 REGISTER_COMMANDS_PATH,
                 "Whether the plugin should register its commands.",
                 false,
@@ -100,6 +127,33 @@ public final class FHConfiguration implements HologramConfiguration {
                 "default",
                 false,
                 String.class
+        ));
+
+        config.addField(new ConfigField<>(
+                HOLOGRAM_UPDATE_INTERVAL_PATH,
+                "The interval at which holograms check for text updates (in milliseconds). Lower values = more responsive but higher CPU usage. Recommended: 200-500ms",
+                false,
+                200,
+                false,
+                Integer.class
+        ));
+
+        config.addField(new ConfigField<>(
+                BACKUP_INTERVAL_PATH,
+                "The interval at which backups are created (in hours).",
+                false,
+                24,
+                false,
+                Integer.class
+        ));
+
+        config.addField(new ConfigField<>(
+                BACKUP_RETENTION_PATH,
+                "How long backups are kept (in days).",
+                false,
+                30,
+                false,
+                Integer.class
         ));
 
         /*
@@ -127,6 +181,24 @@ public final class FHConfiguration implements HologramConfiguration {
         config.addField(new ConfigField<>(
                 USE_LAMP_COMMANDS,
                 "Use the new commands made with the Lamp framework.",
+                true,
+                false,
+                false,
+                Boolean.class
+        ));
+
+        config.addField(new ConfigField<>(
+                ENABLE_FOLIA_VISIBILITY_FIX,
+                "When enabled, all holograms will respawn after 100ms when they should spawn",
+                false,
+                false,
+                false,
+                Boolean.class
+        ));
+
+        config.addField(new ConfigField<>(
+                ENABLE_ROTATION_IMPROVEMENT,
+                "When enabled, hologram rotation will be done on display entities instead of the normal entity location",
                 false,
                 false,
                 false,
@@ -170,6 +242,16 @@ public final class FHConfiguration implements HologramConfiguration {
     }
 
     @Override
+    public int getSpawnDelayOnJoin() {
+        return config.get(SPAWN_DELAY_ON_JOIN_PATH);
+    }
+
+    @Override
+    public boolean isRefreshHologramsOnLocaleChangeEnabled() {
+        return config.get(REFRESH_HOLOGRAMS_ON_LOCALE_CHANGE_PATH);
+    }
+
+    @Override
     public boolean isRegisterCommands() {
         return config.get(REGISTER_COMMANDS_PATH);
     }
@@ -195,7 +277,32 @@ public final class FHConfiguration implements HologramConfiguration {
     }
 
     @Override
-    public boolean useLampCommands() {
-        return config.get(USE_LAMP_COMMANDS);
+    public boolean isFoliaVisibilityFixEnabled() {
+        return config.get(ENABLE_FOLIA_VISIBILITY_FIX);
     }
+
+    @Override
+    public boolean isHologramRotationImprovementEnabled() {
+        return config.get(ENABLE_ROTATION_IMPROVEMENT);
+    }
+
+    @Override
+    public int getHologramUpdateInterval() {
+        Integer value = config.get(HOLOGRAM_UPDATE_INTERVAL_PATH);
+        if (value == null || value < 10) {
+            return 200;
+        }
+        return value;
+    }
+
+    @Override
+    public int getBackupInterval() {
+        return config.get(BACKUP_INTERVAL_PATH);
+    }
+
+    @Override
+    public int getBackupRetention() {
+        return config.get(BACKUP_RETENTION_PATH);
+    }
+
 }

@@ -5,8 +5,8 @@ import com.fancyinnovations.fancydialogs.api.Dialog;
 import com.fancyinnovations.fancydialogs.api.DialogAction;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
-import org.lushplugins.chatcolorhandler.ChatColorHandler;
-import org.lushplugins.chatcolorhandler.parsers.ParserTypes;
+import org.lushplugins.chatcolorhandler.common.parser.Parsers;
+import org.lushplugins.chatcolorhandler.paper.PaperColor;
 
 public class PlayerCommandDialogAction implements DialogAction {
 
@@ -21,9 +21,9 @@ public class PlayerCommandDialogAction implements DialogAction {
             return;
         }
 
-        String command = ChatColorHandler.translate(data, player, ParserTypes.placeholder());
+        String command = PaperColor.handler().translateRaw(data, player, Parsers::placeholder);
 
-        Bukkit.getScheduler().runTask(FancyDialogsPlugin.get(), () -> {
+        Bukkit.getGlobalRegionScheduler().run(FancyDialogsPlugin.get(), (t) -> {
             player.chat("/" + command);
         });
     }

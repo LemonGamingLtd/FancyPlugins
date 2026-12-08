@@ -1,10 +1,8 @@
 plugins {
-    id("com.gradleup.shadow") version "9.0.0-beta17" apply false
-    id("io.papermc.paperweight.userdev") version "2.0.0-beta.17" apply false
-    id("xyz.jpenilla.run-paper") version "2.3.1" apply false
-    id("de.eldoria.plugin-yml.paper") version "0.7.1" apply false
-    id("io.papermc.hangar-publish-plugin") version "0.1.3" apply false
-    id("com.modrinth.minotaur") version "2.+" apply false
+    id("com.gradleup.shadow") version "9.6.1" apply false
+    id("io.papermc.paperweight.userdev") version "2.0.0-beta.24" apply false
+    id("xyz.jpenilla.run-paper") version "3.1.0" apply false
+    id("de.eldoria.plugin-yml.paper") version "0.9.0" apply false
 }
 
 allprojects {
@@ -13,8 +11,16 @@ allprojects {
 
     repositories {
         mavenCentral()
-        maven("https://repo.papermc.io/repository/maven-public/")
-        maven("https://repo.fancyinnovations.com/releases")
-        maven(url = "https://jitpack.io")
+
+        maven(url = "https://maven.fancyspaces.net/fancyinnovations/releases")
+        maven(url = "https://maven.fancyspaces.net/fancyinnovations/snapshots")
+        maven(url = "https://maven.fancyspaces.net/origami/releases")
+        maven(url = "https://repo.fancyinnovations.com/releases")
+        maven(url = "https://repo.fancyinnovations.com/snapshots")
+
+        maven(url = "https://repo.lushplugins.org/releases")
+        maven(url = "https://repo.papermc.io/repository/maven-public/")
+        maven(url = "https://artifactory.papermc.io/artifactory/releases/")
+//        maven(url = "https://jitpack.io")
     }
 }

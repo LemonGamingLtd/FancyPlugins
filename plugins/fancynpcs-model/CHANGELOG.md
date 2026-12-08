@@ -1,0 +1,3 @@
+- Fixed Cloud command framework package relocation
+- Bumped BetterModel dependency to 3.5.0
+- Performance improvements and optimizations

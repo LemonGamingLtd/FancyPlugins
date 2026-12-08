@@ -12,6 +12,7 @@ import de.oliver.fancyholograms.api.hologram.Hologram;
 import de.oliver.fancynpcs.api.FancyNpcsPlugin;
 import org.bukkit.Bukkit;
 import org.bukkit.World;
+import org.bukkit.entity.EntityType;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.UnmodifiableView;
@@ -47,7 +48,7 @@ public final class HologramManagerImpl implements HologramManager {
     HologramManagerImpl(@NotNull final FancyHolograms plugin, @NotNull final Function<HologramData, Hologram> adapter) {
         this.plugin = plugin;
         this.adapter = adapter;
-        hologramLoadLogging = plugin.getHologramConfiguration().isHologramLoadLogging();
+        this.hologramLoadLogging = plugin.getHologramConfiguration().isHologramLoadLogging();
     }
 
     /**
@@ -83,6 +84,7 @@ public final class HologramManagerImpl implements HologramManager {
      * @param name The name of the hologram to lookup.
      * @return An optional containing the found hologram, or empty if not found.
      */
+    @Override
     public @NotNull Optional<Hologram> getHologram(@NotNull final String name) {
         return Optional.ofNullable(this.holograms.get(name.toLowerCase(Locale.ROOT)));
     }
@@ -92,6 +94,7 @@ public final class HologramManagerImpl implements HologramManager {
      *
      * @param hologram The hologram to add.
      */
+    @Override
     public void addHologram(@NotNull final Hologram hologram) {
         this.holograms.put(hologram.getData().getName().toLowerCase(Locale.ROOT), hologram);
     }
@@ -101,8 +104,9 @@ public final class HologramManagerImpl implements HologramManager {
      *
      * @param hologram The hologram to remove.
      */
+    @Override
     public void removeHologram(@NotNull final Hologram hologram) {
-        removeHologram(hologram.getData().getName());
+        this.removeHologram(hologram.getData().getName());
     }
 
     /**
@@ -118,11 +122,11 @@ public final class HologramManagerImpl implements HologramManager {
                     for (UUID viewer : hologram.getViewers()) {
                         Player player = Bukkit.getPlayer(viewer);
                         if (player != null) {
-                            FancyHolograms.get().getHologramThread().submit(() -> hologram.forceHideHologram(player));
+                            plugin.getHologramThread().submit(() -> hologram.forceHideHologram(player));
                         }
                     }
 
-                    FancyHolograms.get().getHologramThread().submit(() -> plugin.getHologramStorage().delete(hologram));
+                    plugin.getHologramThread().submit(() -> plugin.getHologramStorage().delete(hologram));
                 }
         );
 
@@ -135,12 +139,14 @@ public final class HologramManagerImpl implements HologramManager {
      * @param data The hologram data for the new hologram.
      * @return The created hologram.
      */
+    @Override
     public @NotNull Hologram create(@NotNull final HologramData data) {
         Hologram hologram = this.adapter.apply(data);
         hologram.createHologram();
         return hologram;
     }
 
+    @Override
     public void saveHolograms() {
         if (!isLoaded) {
             return;
@@ -159,27 +165,42 @@ public final class HologramManagerImpl implements HologramManager {
 
             allLoaded.addAll(loaded);
         }
-        isLoaded = true;
+        this.isLoaded = true;
 
-        FancyHolograms.get().getHologramThread().submit(() -> Bukkit.getPluginManager().callEvent(new HologramsLoadedEvent(ImmutableList.copyOf(allLoaded))));
+        plugin.getHologramThread().submit(() -> {
+            Bukkit.getPluginManager().callEvent(new HologramsLoadedEvent(ImmutableList.copyOf(allLoaded)));
+            for (Hologram hologram : allLoaded) {
+                if (hologram.getData().getLinkedNpcName() != null) {
+                    syncHologramWithNpc(hologram);
+                }
+            }
+        });
 
-        if (hologramLoadLogging) FancyHolograms.get().getFancyLogger().info(String.format("Loaded %d holograms for all loaded worlds", allLoaded.size()));
+        if (hologramLoadLogging) plugin.getFancyLogger().info(String.format("Loaded %d holograms for all loaded worlds", allLoaded.size()));
     }
 
     @Override
     public boolean isLoaded() {
-        return isLoaded;
+        return this.isLoaded;
     }
 
     public void loadHolograms(String world) {
-        ImmutableList<Hologram> loaded = ImmutableList.copyOf(plugin.getHologramStorage().loadAll(world));
+        ImmutableList<Hologram> loaded = ImmutableList.copyOf(this.plugin.getHologramStorage().loadAll(world));
         loaded.forEach(this::addHologram);
 
-        isLoaded = true;
+        this.isLoaded = true;
 
-        Bukkit.getPluginManager().callEvent(new HologramsLoadedEvent(ImmutableList.copyOf(loaded)));
+        plugin.getHologramThread().submit(() -> {
+            Bukkit.getPluginManager().callEvent(new HologramsLoadedEvent(ImmutableList.copyOf(loaded)));
+            for (Hologram hologram : loaded) {
+                if (hologram.getData().getLinkedNpcName() != null) {
+                    syncHologramWithNpc(hologram);
+                }
+            }
+        });
 
-        if (hologramLoadLogging) FancyHolograms.get().getFancyLogger().info(String.format("Loaded %d holograms for world %s", loaded.size(), world));
+        if (this.hologramLoadLogging)
+            plugin.getFancyLogger().info(String.format("Loaded %d holograms for world %s", loaded.size(), world));
     }
 
     /**
@@ -188,9 +209,9 @@ public final class HologramManagerImpl implements HologramManager {
      * This method is intended to be called internally by the plugin.
      */
     void initializeTasks() {
-        ScheduledExecutorService hologramThread = plugin.getHologramThread();
+        ScheduledExecutorService hologramThread = this.plugin.getHologramThread();
         hologramThread.submit(() -> {
-            loadHolograms();
+            this.loadHolograms();
 
             hologramThread.scheduleAtFixedRate(() -> {
                 for (final Hologram hologram : this.plugin.getHologramsManager().getHolograms()) {
@@ -198,7 +219,7 @@ public final class HologramManagerImpl implements HologramManager {
                         hologram.forceUpdateShownStateFor(player);
                     }
                 }
-            }, 0, plugin.getHologramConfiguration().getUpdateVisibilityInterval() * 50L, TimeUnit.MILLISECONDS);
+            }, 0, this.plugin.getHologramConfiguration().getUpdateVisibilityInterval() * 50L, TimeUnit.MILLISECONDS);
         });
 
         final var updateTimes = CacheBuilder.newBuilder()
@@ -208,9 +229,13 @@ public final class HologramManagerImpl implements HologramManager {
         hologramThread.scheduleAtFixedRate(() -> {
             final var time = System.currentTimeMillis();
 
-            for (final var hologram : getHolograms()) {
+            for (final var hologram : this.getHolograms()) {
                 HologramData data = hologram.getData();
                 if (data.hasChanges()) {
+                    if (data instanceof TextHologramData) {
+                        hologram.clearTextCache();
+                    }
+
                     hologram.forceUpdate();
                     hologram.refreshForViewersInWorld();
                     data.setHasChanges(false);
@@ -225,7 +250,7 @@ public final class HologramManagerImpl implements HologramManager {
         hologramThread.scheduleWithFixedDelay(() -> {
             final var time = System.currentTimeMillis();
 
-            for (final var hologram : getHolograms()) {
+            for (final var hologram : this.getHolograms()) {
                 if (hologram.getData() instanceof TextHologramData textData) {
                     final var interval = textData.getTextUpdateInterval();
                     if (interval < 1) {
@@ -243,19 +268,20 @@ public final class HologramManagerImpl implements HologramManager {
                     }
                 }
             }
-        }, 50, 50, TimeUnit.MILLISECONDS);
+        }, 50, this.plugin.getHologramConfiguration().getHologramUpdateInterval(), TimeUnit.MILLISECONDS);
     }
 
     /**
      * Reloads holograms by clearing the existing holograms and loading them again from the plugin's configuration.
      */
+    @Override
     public void reloadHolograms() {
-        unloadHolograms();
-        loadHolograms();
+        this.unloadHolograms();
+        this.loadHolograms();
     }
 
     public void unloadHolograms() {
-        FancyHolograms.get().getHologramThread().submit(() -> {
+        plugin.getHologramThread().submit(() -> {
             List<Hologram> unloaded = new ArrayList<>();
 
             for (final var hologram : this.getPersistentHolograms()) {
@@ -277,12 +303,12 @@ public final class HologramManagerImpl implements HologramManager {
     public void unloadHolograms(String world) {
         final var online = List.copyOf(Bukkit.getOnlinePlayers());
 
-        FancyHolograms.get().getHologramThread().submit(() -> {
-            List<Hologram> h = getPersistentHolograms().stream()
+        plugin.getHologramThread().submit(() -> {
+            List<Hologram> h = this.getPersistentHolograms().stream()
                     .filter(hologram -> hologram.getData().getLocation().getWorld().getName().equals(world))
                     .toList();
 
-            FancyHolograms.get().getHologramStorage().saveBatch(h, false);
+            plugin.getHologramStorage().saveBatch(h, false);
 
             for (final Hologram hologram : h) {
                 this.holograms.remove(hologram.getName());
@@ -320,6 +346,21 @@ public final class HologramManagerImpl implements HologramManager {
         }
 
         final var location = npc.getData().getLocation().clone().add(0, (npc.getEyeHeight() * npcScale) + (0.5 * npcScale), 0);
+
+        if (npc.getData().getType() == EntityType.PLAYER) {
+            final var poseAttr = FancyNpcsPlugin.get().getAttributeManager().getAttributeByName(npc.getData().getType(), "pose");
+            if (poseAttr != null) {
+                final var pose = npc.getData().getAttributes().get(poseAttr);
+                if (pose != null) {
+                    switch (pose.toLowerCase()) {
+                        case "sitting" -> location.subtract(0, 0.7 * npcScale, 0);
+                        case "sleeping" -> location.subtract(0, 0.4 * npcScale, 0);
+                        case "crouching" -> location.subtract(0, 0.1 * npcScale, 0);
+                    }
+                }
+            }
+        }
+
         hologram.getData().setLocation(location);
     }
 }

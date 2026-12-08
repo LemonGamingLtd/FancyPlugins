@@ -2,18 +2,23 @@ package com.fancyinnovations.fancyholograms.api.hologram;
 
 import com.fancyinnovations.fancyholograms.api.data.HologramData;
 import com.fancyinnovations.fancyholograms.api.data.TextHologramData;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.Sets;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.lushplugins.chatcolorhandler.ModernChatColorHandler;
+import org.lushplugins.chatcolorhandler.paper.PaperColor;
 
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 
@@ -25,16 +30,30 @@ public abstract class Hologram {
     public static final int LINE_WIDTH = 1000;
     public static final Color TRANSPARENT = Color.fromARGB(0);
     protected static final int MINIMUM_PROTOCOL_VERSION = 762;
-
+    private static final UUID NULL_PLAYER_KEY = new UUID(0L, 0L);
     protected final @NotNull HologramData data;
     protected final @NotNull Set<UUID> viewers;
+    private final Cache<UUID, Component> cachedTextPerPlayer = CacheBuilder.newBuilder()
+            .expireAfterWrite(1, TimeUnit.SECONDS)
+            .maximumSize(512)
+            .build();
+    private String lastRawText = "";
 
     protected Hologram(@NotNull final HologramData data) {
         this.data = data;
         this.viewers = new HashSet<>();
 
         this.data.getTraitTrait().attachHologram(this);
-        this.data.setOnModify(this.data.getTraitTrait()::onModify);
+
+        final Runnable traitOnModify = this.data.getTraitTrait()::onModify;
+        final Runnable clearCache = this::clearTextCache;
+
+        final Runnable composedOnModify = () -> {
+            clearCache.run();
+            traitOnModify.run();
+        };
+
+        this.data.setOnModify(composedOnModify);
     }
 
     /**
@@ -145,8 +164,12 @@ public abstract class Hologram {
     }
 
     /**
-     * Gets the text shown in the hologram. If a player is specified, placeholders in the text are replaced
-     * with their corresponding values for the player.
+     * Gets the text shown in the hologram, with lightweight caching to reduce repeated placeholder and color processing.
+     * <p>
+     * Caching rules:
+     * - Cache key: player UUID (or NULL_PLAYER_KEY for non-player specific text)
+     * - Cache is invalidated whenever the underlying text changes via the onModify callback.
+     * - Uses Guava Cache with 1 second TTL and a maximum size of 512 entries.
      *
      * @param player the player to get the placeholders for, or null if no placeholders should be replaced
      * @return the text shown in the hologram
@@ -156,8 +179,45 @@ public abstract class Hologram {
             return null;
         }
 
-        var text = String.join("\n", textData.getText());
+        final String rawText = String.join("\n", textData.getText());
 
-        return ModernChatColorHandler.translate(text, player);
+        if (!rawText.equals(lastRawText)) {
+            cachedTextPerPlayer.invalidateAll();
+            lastRawText = rawText;
+        }
+
+        final UUID cacheKey = (player != null) ? player.getUniqueId() : NULL_PLAYER_KEY;
+
+        final Component cached = cachedTextPerPlayer.getIfPresent(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+
+        if (Bukkit.isStopping()) {
+            return MiniMessage.miniMessage().deserialize(rawText);
+        }
+
+        final Component translated = PaperColor.handler().translate(rawText, player);
+        cachedTextPerPlayer.put(cacheKey, translated);
+        return translated;
     }
+
+    /**
+     * Clears the cached text for all players. Intended to be invoked via the onModify hook
+     * when text-related data changes to prevent stale content from being displayed.
+     */
+    @ApiStatus.Internal
+    public void clearTextCache() {
+        cachedTextPerPlayer.invalidateAll();
+        lastRawText = "";
+    }
+
+    /**
+     * Serializes the hologram to a record class for JSON representation.
+     * This method is intended for internal use and may be subject to change in future versions.
+     *
+     * @return an object representing the hologram in a JSON-compatible format
+     */
+    @ApiStatus.Internal
+    public abstract Object toJson();
 }

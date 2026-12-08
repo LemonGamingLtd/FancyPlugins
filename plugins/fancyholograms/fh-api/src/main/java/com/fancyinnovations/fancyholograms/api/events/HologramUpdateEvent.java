@@ -72,17 +72,23 @@ public final class HologramUpdateEvent extends HologramEvent {
     public enum HologramModification {
         TEXT,
         POSITION,
+        ROTATION,
         SCALE,
         TRANSLATION,
         BILLBOARD,
         BACKGROUND,
         TEXT_SHADOW,
+        BRIGHTNESS,
         TEXT_ALIGNMENT,
         SEE_THROUGH,
         SHADOW_RADIUS,
         SHADOW_STRENGTH,
         UPDATE_TEXT_INTERVAL,
-        UPDATE_VISIBILITY_DISTANCE;
+        UPDATE_VISIBILITY_DISTANCE,
+        GLOWING,
+        TEXT_OPACITY,
+        ITEM,
+        BLOCK;
     }
 
 }

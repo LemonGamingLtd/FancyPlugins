@@ -73,4 +73,20 @@ public interface HologramConfiguration {
      * @return The hologram visibility update interval in milliseconds.
      */
     int getUpdateVisibilityInterval();
+
+    /**
+     * Returns the interval at which text holograms refresh dynamic text updates.
+     *
+     * @return The hologram text refresh interval in milliseconds.
+     */
+    default int getHologramUpdateInterval() {
+        return 200;
+    }
+
+    /**
+     * Returns whether holograms should be refreshed on player locale change.
+     *
+     * @return {@code true} if holograms should be refreshed on locale change, {@code false} otherwise.
+     */
+    boolean isRefreshHologramsOnLocaleChangeEnabled();
 }

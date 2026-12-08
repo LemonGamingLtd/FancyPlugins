@@ -5,87 +5,107 @@ import com.fancyinnovations.fancyholograms.api.data.DisplayHologramData;
 import com.fancyinnovations.fancyholograms.api.data.ItemHologramData;
 import com.fancyinnovations.fancyholograms.api.data.TextHologramData;
 import com.fancyinnovations.fancyholograms.api.events.HologramCreateEvent;
-import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
 import com.fancyinnovations.fancyholograms.api.hologram.HologramType;
-import com.fancyinnovations.fancyholograms.commands.Subcommand;
-import com.fancyinnovations.fancyholograms.main.FancyHologramsPlugin;
-import de.oliver.fancylib.MessageHelper;
+import com.fancyinnovations.fancyholograms.commands.FancyContext;
 import org.bukkit.Bukkit;
-import org.bukkit.command.CommandSender;
+import org.bukkit.Location;
 import org.bukkit.entity.Display;
-import org.bukkit.entity.Player;
-import org.jetbrains.annotations.NotNull;
-import org.jetbrains.annotations.Nullable;
+import revxrsal.commands.annotation.Command;
+import revxrsal.commands.annotation.Description;
+import revxrsal.commands.annotation.Flag;
+import revxrsal.commands.annotation.Optional;
+import revxrsal.commands.bukkit.actor.BukkitCommandActor;
+import revxrsal.commands.bukkit.annotation.CommandPermission;
 
-import java.util.List;
+public class CreateCMD extends FancyContext {
 
-public class CreateCMD implements Subcommand {
+    public static final CreateCMD INSTANCE = new CreateCMD();
 
-    @Override
-    public List<String> tabcompletion(@NotNull CommandSender player, @Nullable Hologram hologram, @NotNull String[] args) {
-        return null;
+    private CreateCMD() {
     }
 
-    @Override
-    public boolean run(@NotNull CommandSender sender, @Nullable Hologram hologram, @NotNull String[] args) {
-
-        if (!(sender.hasPermission("fancyholograms.hologram.create"))) {
-            MessageHelper.error(sender, "You don't have the required permission to create a hologram");
-            return false;
-        }
-
-        if (!(sender instanceof Player player)) {
-            MessageHelper.error(sender, "You must be a sender to use this command");
-            return false;
-        }
-        if (args.length < 3) {
-            MessageHelper.error(player, "Wrong usage: /hologram help");
-            return false;
-        }
-
-        HologramType type = HologramType.getByName(args[1]);
-        if (type == null) {
-            MessageHelper.error(player, "Could not find type: " + args[1]);
-            return false;
-        }
-
-        String name = args[2];
-
-        if (FancyHologramsPlugin.get().getRegistry().get(name).isPresent()) {
-            MessageHelper.error(player, "There already exists a hologram with this name");
-            return false;
+    @Command("hologram create")
+    @Description("Creates a new hologram at your location")
+    @CommandPermission("fancyholograms.commands.hologram.create")
+    public void create(
+            final BukkitCommandActor actor,
+            String name,
+            @Flag @Optional HologramType type
+    ) {
+        if (plugin.getRegistry().get(name).isPresent()) {
+            translator.translate("commands.hologram.create.already_exists")
+                    .replace("name", name)
+                    .withPrefix()
+                    .send(actor.sender());
+            return;
         }
 
         if (name.contains(".")) {
-            MessageHelper.error(player, "The name of the hologram cannot contain a dot");
-            return false;
+            translator.translate("commands.hologram.create.no_dot")
+                    .withPrefix()
+                    .send(actor.sender());
+            return;
         }
 
+        Location loc = actor.requirePlayer().getLocation();
+        loc.setYaw(0);
+        loc.setPitch(0);
+
         DisplayHologramData displayData = null;
+
+        if (type == null) {
+            type = HologramType.TEXT;
+        }
+
         switch (type) {
-            case TEXT -> displayData = new TextHologramData(name, player.getLocation());
+            case TEXT -> displayData = new TextHologramData(name, loc);
             case ITEM -> {
-                displayData = new ItemHologramData(name, player.getLocation());
+                displayData = new ItemHologramData(name, loc);
                 displayData.setBillboard(Display.Billboard.FIXED);
             }
             case BLOCK -> {
-                displayData = new BlockHologramData(name, player.getLocation());
+                displayData = new BlockHologramData(name, loc);
                 displayData.setBillboard(Display.Billboard.FIXED);
             }
         }
         displayData.setFilePath(name);
 
-        final var holo = FancyHologramsPlugin.get().getHologramFactory().apply(displayData);
-        if (!new HologramCreateEvent(holo, player).callEvent()) {
-            MessageHelper.error(player, "Creating the hologram was cancelled");
-            return false;
+        final var holo = plugin.getHologramFactory().apply(displayData);
+        if (!new HologramCreateEvent(holo, actor.requirePlayer()).callEvent()) {
+            translator.translate("commands.hologram.create.cancelled")
+                    .withPrefix()
+                    .send(actor.sender());
+            return;
         }
 
-        FancyHologramsPlugin.get().getController().refreshHologram(holo, Bukkit.getOnlinePlayers());
+        plugin.getController().refreshHologram(holo, Bukkit.getOnlinePlayers());
 
-        FancyHologramsPlugin.get().getRegistry().register(holo);
+        plugin.getRegistry().register(holo);
 
-        MessageHelper.success(player, "Created the hologram");
-        return true;
+        if (actor.isPlayer()) {
+            SelectCMD.selectHologram(actor.requirePlayer(), holo);
+        }
+
+        translator.translate("commands.hologram.create.success")
+                .withPrefix()
+                .replace("name", name)
+                .replace("type", type.name())
+                .send(actor.sender());
+
+        switch (type) {
+            case TEXT -> translator.translate("commands.hologram.create.success_actions_text")
+                    .withPrefix()
+                    .replace("name", name)
+                    .send(actor.sender());
+            case ITEM -> translator.translate("commands.hologram.create.success_actions_item")
+                    .withPrefix()
+                    .replace("name", name)
+                    .send(actor.sender());
+            case BLOCK -> translator.translate("commands.hologram.create.success_actions_block")
+                    .withPrefix()
+                    .replace("name", name)
+                    .send(actor.sender());
+        }
     }
+
 }

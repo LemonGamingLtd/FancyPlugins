@@ -7,13 +7,19 @@ import com.fancyinnovations.fancyholograms.api.HologramRegistry;
 import com.fancyinnovations.fancyholograms.api.data.HologramData;
 import com.fancyinnovations.fancyholograms.api.hologram.Hologram;
 import com.fancyinnovations.fancyholograms.api.trait.HologramTraitRegistry;
-import com.fancyinnovations.fancyholograms.commands.FancyHologramsCMD;
-import com.fancyinnovations.fancyholograms.commands.FancyHologramsTestCMD;
-import com.fancyinnovations.fancyholograms.commands.HologramCMD;
-import com.fancyinnovations.fancyholograms.commands.lampCommands.fancyholograms.ConfigCMD;
-import com.fancyinnovations.fancyholograms.commands.lampCommands.hologram.TraitCMD;
-import com.fancyinnovations.fancyholograms.commands.lampCommands.types.HologramCommandType;
-import com.fancyinnovations.fancyholograms.commands.lampCommands.types.TraitCommandType;
+import com.fancyinnovations.fancyholograms.backup.BackupService;
+import com.fancyinnovations.fancyholograms.commands.conditions.HologramTraitCondition;
+import com.fancyinnovations.fancyholograms.commands.conditions.HologramTypeCondition;
+import com.fancyinnovations.fancyholograms.commands.fancyholograms.BackupCMD;
+import com.fancyinnovations.fancyholograms.commands.fancyholograms.ConfigCMD;
+import com.fancyinnovations.fancyholograms.commands.fancyholograms.StorageCMD;
+import com.fancyinnovations.fancyholograms.commands.fancyholograms.VersionCMD;
+import com.fancyinnovations.fancyholograms.commands.hologram.*;
+import com.fancyinnovations.fancyholograms.commands.hologram.edit.*;
+import com.fancyinnovations.fancyholograms.commands.traits.FileContentTraitCMD;
+import com.fancyinnovations.fancyholograms.commands.traits.InteractionTraitCMD;
+import com.fancyinnovations.fancyholograms.commands.traits.MultiplePagesTraitCMD;
+import com.fancyinnovations.fancyholograms.commands.types.*;
 import com.fancyinnovations.fancyholograms.config.FHConfiguration;
 import com.fancyinnovations.fancyholograms.controller.HologramControllerImpl;
 import com.fancyinnovations.fancyholograms.converter.FHConversionRegistry;
@@ -31,6 +37,7 @@ import com.fancyinnovations.fancyholograms.trait.builtin.InteractionTrait;
 import com.fancyinnovations.fancyholograms.trait.builtin.MultiplePagesTrait;
 import com.fancyinnovations.fancyholograms.util.PluginUtils;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
+import com.google.gson.Gson;
 import de.oliver.fancyanalytics.logger.ExtendedFancyLogger;
 import de.oliver.fancyanalytics.logger.LogLevel;
 import de.oliver.fancyanalytics.logger.appender.Appender;
@@ -38,6 +45,7 @@ import de.oliver.fancyanalytics.logger.appender.ConsoleAppender;
 import de.oliver.fancyanalytics.logger.appender.JsonAppender;
 import de.oliver.fancylib.FancyLib;
 import de.oliver.fancylib.VersionConfig;
+import de.oliver.fancylib.duration.FancyDuration;
 import de.oliver.fancylib.logging.PluginMiddleware;
 import de.oliver.fancylib.serverSoftware.ServerSoftware;
 import de.oliver.fancylib.translations.Language;
@@ -49,7 +57,7 @@ import de.oliver.fancysitula.api.IFancySitula;
 import de.oliver.fancysitula.api.utils.ServerVersion;
 import org.apache.maven.artifact.versioning.ComparableVersion;
 import org.bukkit.Bukkit;
-import org.bukkit.command.Command;
+import org.bukkit.Color;
 import org.bukkit.plugin.java.JavaPlugin;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
@@ -59,7 +67,10 @@ import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 
 import java.io.File;
 import java.text.SimpleDateFormat;
-import java.util.*;
+import java.util.Collection;
+import java.util.Date;
+import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -68,7 +79,9 @@ import java.util.function.Function;
 
 import static java.util.concurrent.CompletableFuture.supplyAsync;
 
-public final class FancyHologramsPlugin extends JavaPlugin implements FancyHolograms {
+public class FancyHologramsPlugin extends JavaPlugin implements FancyHolograms {
+
+    public static final Gson GSON = new Gson();
 
     private static @Nullable FancyHologramsPlugin INSTANCE;
 
@@ -91,6 +104,8 @@ public final class FancyHologramsPlugin extends JavaPlugin implements FancyHolog
     private HologramRegistryImpl registry;
     private HologramControllerImpl controller;
     private HologramTraitRegistryImpl traitRegistry;
+
+    private BackupService backupService;
 
     public FancyHologramsPlugin() {
         INSTANCE = this;
@@ -135,7 +150,16 @@ public final class FancyHologramsPlugin extends JavaPlugin implements FancyHolog
 
         configuration = new FHConfiguration();
 
-        translator = new Translator(new TextConfig("#32e347", "#35ad1d", "#81E366", "#E3CA66", "#E36666", ""));
+        translator = new Translator(
+                new TextConfig(
+                        "#ffcc24", // color to highlight important information
+                        "gray", // text color for regular messages
+                        "#81E366",
+                        "#E3CA66",
+                        "#E36666",
+                        "<color:#ba8813>[</color><gradient:#ffae00:#fffb00:#ffae00>FancyHolograms</gradient><color:#ba8813>]</color> <gray>"
+                )
+        );
     }
 
     public static @NotNull FancyHologramsPlugin get() {
@@ -163,6 +187,8 @@ public final class FancyHologramsPlugin extends JavaPlugin implements FancyHolog
         registry = new HologramRegistryImpl();
         controller = new HologramControllerImpl();
         traitRegistry = new HologramTraitRegistryImpl();
+
+        backupService = new BackupService();
 
         if (!ServerSoftware.isPaper()) {
             fancyLogger.warn("""
@@ -202,9 +228,6 @@ public final class FancyHologramsPlugin extends JavaPlugin implements FancyHolog
         new FancyLib(INSTANCE);
 
         registerCommands();
-        if (configuration.useLampCommands()) {
-            registerLampCommands();
-        }
 
         registerListeners();
 
@@ -219,7 +242,7 @@ public final class FancyHologramsPlugin extends JavaPlugin implements FancyHolog
                     You are using a development build of FancyHolograms.
                     Please be aware that there might be bugs in this version.
                     If you find any bugs, please report them on our discord server (https://discord.gg/ZUgYCEJUEx).
-                    Read more about the risks of using a development build here: https://docs.fancyinnovations.com/development-guidelines/versioning/#build
+                    Read more about the risks of using a development build here: https://fancyinnovations.com/docs/general/development-guidelines/versioning#build
                     --------------------------------------------------
                     """);
         }
@@ -270,56 +293,99 @@ public final class FancyHologramsPlugin extends JavaPlugin implements FancyHolog
     }
 
     private void registerCommands() {
-        Collection<Command> commands = Arrays.asList(new HologramCMD(this), new FancyHologramsCMD(this));
-
-        if (configuration.isRegisterCommands()) {
-            commands.forEach(command -> getServer().getCommandMap().register("fancyholograms", command));
-        } else {
-            commands.stream().filter(Command::isRegistered).forEach(command ->
-                    command.unregister(getServer().getCommandMap()));
-        }
-
-        if (false) {
-            FancyHologramsTestCMD fancyHologramsTestCMD = new FancyHologramsTestCMD(this);
-            getServer().getCommandMap().register("fancyholograms", fancyHologramsTestCMD);
-        }
-    }
-
-    private void registerLampCommands() {
         Lamp.Builder<BukkitCommandActor> lampBuilder = BukkitLamp
                 .builder(this);
 
+        // conditions
+        lampBuilder
+                .commandCondition(HologramTypeCondition.INSTANCE)
+                .commandCondition(HologramTraitCondition.INSTANCE);
+
+        // parameter types
         lampBuilder.parameterTypes(builder -> {
             builder.addParameterType(Hologram.class, HologramCommandType.INSTANCE);
             builder.addParameterType(HologramTraitRegistry.TraitInfo.class, TraitCommandType.INSTANCE);
+            builder.addParameterType(de.oliver.fancylib.colors.GlowingColor.class, GlowingColorCommandType.INSTANCE);
+            builder.addParameterType(FancyDuration.class, DurationCommandType.INSTANCE);
+            builder.addParameterType(Color.class, ColorCommandType.INSTANCE);
         });
 
+        // exception handlers
         lampBuilder
                 .exceptionHandler(HologramCommandType.INSTANCE)
-                .exceptionHandler(TraitCommandType.INSTANCE);
+                .exceptionHandler(TraitCommandType.INSTANCE)
+                .exceptionHandler(GlowingColorCommandType.INSTANCE)
+                .exceptionHandler(HologramTypeCondition.INSTANCE)
+                .exceptionHandler(DurationCommandType.INSTANCE)
+                .exceptionHandler(ColorCommandType.INSTANCE);
 
         Lamp<BukkitCommandActor> lamp = lampBuilder.build();
 
         // fancyholograms commands
+        lamp.register(VersionCMD.INSTANCE);
         lamp.register(ConfigCMD.INSTANCE);
+        lamp.register(StorageCMD.INSTANCE);
+        lamp.register(BackupCMD.INSTANCE);
 
         // hologram commands
+        lamp.register(CreateCMD.INSTANCE);
+        lamp.register(SelectCMD.INSTANCE);
         lamp.register(TraitCMD.INSTANCE);
+        lamp.register(MoveUpCMD.INSTANCE);
+        lamp.register(MoveDownCMD.INSTANCE);
+        lamp.register(SwapLinesCMD.INSTANCE);
+        lamp.register(GlowingCMD.INSTANCE);
+        lamp.register(RotationCMD.INSTANCE);
+        lamp.register(UpdateTextIntervalCMD.INSTANCE);
+        lamp.register(BackgroundCMD.INSTANCE);
+        lamp.register(BillboardCMD.INSTANCE);
+        lamp.register(BlockCMD.INSTANCE);
+        lamp.register(BlockStateCMD.INSTANCE);
+        lamp.register(BrightnessCMD.INSTANCE);
+        lamp.register(CenterCMD.INSTANCE);
+        lamp.register(CopyCMD.INSTANCE);
+        lamp.register(InfoCMD.INSTANCE);
+        lamp.register(ListCMD.INSTANCE);
+        lamp.register(NearbyCMD.INSTANCE);
+        lamp.register(RemoveCMD.INSTANCE);
+        lamp.register(TeleportCMD.INSTANCE);
+        lamp.register(MoveHereCMD.INSTANCE);
+        lamp.register(MoveToCMD.INSTANCE);
+        lamp.register(ItemCMD.INSTANCE);
+        lamp.register(LinkWithNpcCMD.INSTANCE);
+        lamp.register(UnlinkWithNpcCMD.INSTANCE);
+        lamp.register(ScaleCMD.INSTANCE);
+        lamp.register(SeeThroughCMD.INSTANCE);
+        lamp.register(ShadowRadiusCMD.INSTANCE);
+        lamp.register(ShadowStrengthCMD.INSTANCE);
+        lamp.register(TextAlignmentCMD.INSTANCE);
+        lamp.register(TextShadowCMD.INSTANCE);
+        lamp.register(TextOpacityCMD.INSTANCE);
+        lamp.register(TranslateCMD.INSTANCE);
+        lamp.register(VisibilityCMD.INSTANCE);
+        lamp.register(VisibilityDistanceCMD.INSTANCE);
+        lamp.register(AddLineCMD.INSTANCE);
+        lamp.register(SetLineCMD.INSTANCE);
+        lamp.register(RemoveLineCMD.INSTANCE);
+        lamp.register(AddLineBeforeCMD.INSTANCE);
+        lamp.register(AddLineAfterCMD.INSTANCE);
+
+        // hologram trait commands
+        lamp.register(MultiplePagesTraitCMD.INSTANCE);
+        lamp.register(InteractionTraitCMD.INSTANCE);
+        lamp.register(FileContentTraitCMD.INSTANCE);
     }
 
     private void registerListeners() {
         getServer().getPluginManager().registerEvents(new PlayerListener(this), this);
         getServer().getPluginManager().registerEvents(new WorldLoadedListener(), this);
-
-        if (Bukkit.getMinecraftVersion().equals("1.21.4") || Bukkit.getMinecraftVersion().equals("1.21.5") || Bukkit.getMinecraftVersion().equals("1.21.6")) {
-            getServer().getPluginManager().registerEvents(new PlayerLoadedListener(), this);
-        }
+        getServer().getPluginManager().registerEvents(new PlayerLoadedListener(), this);
 
         if (PluginUtils.isFancyNpcsEnabled()) {
             getServer().getPluginManager().registerEvents(new NpcListener(this), this);
         }
 
-        if (configuration.isHologramsForBedrockPlayersEnabled() && PluginUtils.isFloodgateEnabled()) {
+        if (PluginUtils.isFloodgateEnabled()) {
             getServer().getPluginManager().registerEvents(new BedrockPlayerListener(), this);
         }
     }
@@ -406,6 +472,10 @@ public final class FancyHologramsPlugin extends JavaPlugin implements FancyHolog
 
     public HologramStorage getStorage() {
         return storage;
+    }
+
+    public BackupService getBackupService() {
+        return backupService;
     }
 
     public ScheduledExecutorService getHologramThread() {

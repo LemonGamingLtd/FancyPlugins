@@ -2,16 +2,17 @@ name: Deploy FancyDialogs (release)
 
 on:
   workflow_dispatch:
+
 jobs:
-  deploy-plugin:
+  deploy:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache Gradle dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.gradle
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
@@ -19,33 +20,48 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Setup Java
-        uses: actions/setup-java@v2
+        uses: actions/setup-java@v5
         with:
-          distribution: 'adopt'
-          java-version: '21'
+          distribution: 'temurin'
+          java-version: '25'
 
       - name: Modify gradlew permissions
         run: chmod +x ./gradlew
 
-      - name: Build deployment tool
-        run: ./gradlew :tools:deployment:shadowJar
-
-      - name: Build FancyDialogs for Modrinth
+      - name: Build
         env:
           RELEASE_CHANNEL: 'release'
-          RELEASE_PLATFORM: 'modrinth'
         run: ./gradlew :plugins:fancydialogs:shadowJar
 
-      - name: Deploy to Modrinth
+      - name: Get last commit SHA and message
+        id: last_commit
+        run: |
+          {
+            echo "commit_sha=$(git rev-parse --short HEAD)"
+            echo "commit_msg<<EOF"
+            git log -1 --pretty=%B
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Deploy
+        uses: fancyinnovations/fancyverteiler@main
+        with:
+          config_path: "/plugins/fancydialogs/release_deployment_config.json"
+          github_repo_url: "https://github.com/FancyInnovations/FancyPlugins"
+          commit_sha: ${{ steps.last_commit.outputs.commit_sha }}
+          commit_message: ${{ steps.last_commit.outputs.commit_msg }}
+          fancyspaces_api_key: ${{ secrets.FANCYSPACES_API_KEY }}
+          modrinth_api_key: ${{ secrets.MODRINTH_API_KEY }}
+          hangar_api_key: ${{ secrets.HANGAR_API_KEY }}
+          curseforge_api_key: ${{ secrets.CURSEFORGE_API_KEY }}
+          discord_webhook_url: ${{ secrets.DISCORD_WEBHOOK_URL }}
+
+      - name: Publish to maven releases repo
+        run: ./gradlew :plugins:fancydialogs:fd-api:publishMavenPublicationToFancyspacesReleasesRepository
         env:
-          MODRINTH_API_KEY: ${{ secrets.MODRINTH_API_KEY }}
-          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
-        run:
-          cd tools/deployment/build/libs &&
-          java -jar deployment.jar modrinth ../../../../plugins/fancydialogs/release_deployment_config.json true
+          FANCYSPACES_API_KEY: ${{ secrets.FANCYSPACES_API_KEY }}
 
-      - name: Publish to reposilite (releases)
-        run: ./gradlew :plugins:fancydialogs:fd-api:publishAllPublicationsToFancyinnovationsReleasesRepository
-
-      - name: Publish to reposilite (snapshots)
-        run: ./gradlew :plugins:fancydialogs:fd-api:publishAllPublicationsToFancyinnovationsSnapshotsRepository
+      - name: Publish to maven snapshots repo
+        run: ./gradlew :plugins:fancydialogs:fd-api:publishMavenPublicationToFancyspacesSnapshotsRepository
+        env:
+          FANCYSPACES_API_KEY: ${{ secrets.FANCYSPACES_API_KEY }}

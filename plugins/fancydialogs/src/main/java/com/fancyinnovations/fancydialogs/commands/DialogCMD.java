@@ -29,11 +29,14 @@ public final class DialogCMD {
     public void list(BukkitCommandActor actor) {
         Collection<Dialog> dialogs = plugin.getDialogRegistry().getAll();
         if (dialogs.isEmpty()) {
-            translator.translate("commands.dialog.list.empty").send(actor.sender());
+            translator.translate("commands.dialog.list.empty")
+                    .withPrefix()
+                    .send(actor.sender());
             return;
         }
 
         translator.translate("commands.dialog.list.header")
+                .withPrefix()
                 .replace("count", String.valueOf(dialogs.size()))
                 .send(actor.sender());
 
@@ -46,27 +49,32 @@ public final class DialogCMD {
     }
 
     @Command("dialog open <dialog>")
-    @Description("Opens a dialog (for a player) by its ID")
+    @Description("Opens a dialog (for a player) by its ID with optional arguments")
     @CommandPermission("fancydialogs.commands.dialog.open")
     public void open(
             BukkitCommandActor actor,
             Dialog dialog,
-            @Optional EntitySelector<Player> target
+            @Optional EntitySelector<Player> target,
+            @Optional String[] args
     ) {
+        String[] dialogArgs = args != null ? args : new String[0];
+
         if (target == null) {
             if (actor.isPlayer()) {
-                dialog.open(actor.asPlayer());
+                dialog.open(actor.asPlayer(), dialogArgs);
                 translator.translate("commands.dialog.open.self")
+                        .withPrefix()
                         .replace("id", dialog.getId())
                         .send(actor.sender());
             } else {
                 translator.translate("commands.dialog.open.console_requires_target")
+                        .withPrefix()
                         .replace("id", dialog.getId())
                         .send(actor.sender());
             }
         } else {
             for (Player player : target) {
-                dialog.open(player);
+                dialog.open(player, dialogArgs);
             }
 
             Collection<String> players = target.stream()
@@ -75,6 +83,7 @@ public final class DialogCMD {
             String playersStr = String.join(", ", players);
 
             translator.translate("commands.dialog.open.other")
+                    .withPrefix()
                     .replace("id", dialog.getId())
                     .replace("target", playersStr)
                     .send(actor.sender());

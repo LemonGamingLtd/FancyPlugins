@@ -1,9 +1,12 @@
 package de.oliver.fancyholograms.api.hologram;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import de.oliver.fancyholograms.api.data.HologramData;
 import de.oliver.fancyholograms.api.data.TextHologramData;
 import de.oliver.fancyholograms.api.data.property.Visibility;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Color;
 import org.bukkit.World;
@@ -12,9 +15,10 @@ import org.bukkit.entity.Player;
 import org.jetbrains.annotations.ApiStatus;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.lushplugins.chatcolorhandler.ModernChatColorHandler;
+import org.lushplugins.chatcolorhandler.paper.PaperColor;
 
 import java.util.*;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Abstract base class for creating, updating, and managing holograms.
@@ -39,6 +43,12 @@ public abstract class Hologram {
      * Set of UUIDs of players to whom the hologram is currently shown.
      */
     protected final @NotNull Set<UUID> viewers = new HashSet<>();
+    private static final UUID NULL_PLAYER_KEY = new UUID(0L, 0L);
+    private final Cache<UUID, Component> cachedTextPerPlayer = CacheBuilder.newBuilder()
+            .expireAfterWrite(1, TimeUnit.SECONDS)
+            .maximumSize(512)
+            .build();
+    private String lastRawText = "";
 
     protected Hologram(@NotNull final HologramData data) {
         this.data = data;
@@ -183,6 +193,7 @@ public abstract class Hologram {
      * Use {@link #forceUpdate()} if this hologram is not registered to the HologramManager.
      */
     public final void queueUpdate() {
+        clearTextCache();
         data.setHasChanges(true);
     }
 
@@ -200,6 +211,7 @@ public abstract class Hologram {
         final var players = getViewers()
                 .stream()
                 .map(Bukkit::getPlayer)
+                .filter(Objects::nonNull)
                 .toList();
 
         refreshHologram(players);
@@ -353,9 +365,32 @@ public abstract class Hologram {
             return null;
         }
 
-        var text = String.join("\n", textData.getText());
+        final String rawText = String.join("\n", textData.getText());
 
-        return ModernChatColorHandler.translate(text, player);
+        if (!rawText.equals(lastRawText)) {
+            cachedTextPerPlayer.invalidateAll();
+            lastRawText = rawText;
+        }
+
+        if (Bukkit.isStopping()) {
+            return MiniMessage.miniMessage().deserialize(rawText);
+        }
+
+        final UUID cacheKey = player != null ? player.getUniqueId() : NULL_PLAYER_KEY;
+        final Component cached = cachedTextPerPlayer.getIfPresent(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+
+        final Component translated = PaperColor.handler().translate(rawText, player);
+        cachedTextPerPlayer.put(cacheKey, translated);
+        return translated;
+    }
+
+    @ApiStatus.Internal
+    public void clearTextCache() {
+        cachedTextPerPlayer.invalidateAll();
+        lastRawText = "";
     }
 
     @Override

@@ -1,0 +1,4 @@
+- Migrated commands to Lamp framework
+- Added file-based language and translation system
+- Added support for 26.3
+- Dropped support for 1.21.5

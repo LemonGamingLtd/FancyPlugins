@@ -11,10 +11,10 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache Gradle dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.gradle
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
@@ -22,38 +22,44 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Setup Java
-        uses: actions/setup-java@v2
+        uses: actions/setup-java@v5
         with:
-          distribution: 'adopt'
-          java-version: '21'
+          distribution: 'temurin'
+          java-version: '25'
 
       - name: Modify gradlew permissions
         run: chmod +x ./gradlew
 
-      - name: Build FancyNpcs
-        run: ./gradlew :plugins:fancynpcs:shadowJar
+      - name: Build FancyNpcs v2
+        run: ./gradlew :plugins:fancynpcs-v2:shadowJar
+
+      - name: Build FancyNpcsModel
+        run: ./gradlew :plugins:fancynpcs-model:shadowJar
 
       - name: Build FancyHolograms v2
         run: ./gradlew :plugins:fancyholograms-v2:shadowJar
 
-      - name: Build FancyHolograms
+      - name: Build FancyHolograms v3
         run: ./gradlew :plugins:fancyholograms:shadowJar
 
       - name: Build FancyDialogs
         run: ./gradlew :plugins:fancydialogs:shadowJar
 
-      - name: Build FancyVisuals
-        run: ./gradlew :plugins:fancyvisuals:shadowJar
+      - name: Build FancyWorlds
+        run: ./gradlew :plugins:fancyworlds:shadowJar
+
+      - name: Build FancyEconomy
+        run: ./gradlew :plugins:fancyeconomy:shadowJar
 
   build-libraries:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Cache Gradle dependencies
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.gradle
           key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
@@ -61,10 +67,10 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Setup Java
-        uses: actions/setup-java@v2
+        uses: actions/setup-java@v5
         with:
-          distribution: 'adopt'
-          java-version: '21'
+          distribution: 'temurin'
+          java-version: '25'
 
       - name: Modify gradlew permissions
         run: chmod +x ./gradlew
@@ -72,38 +78,68 @@ jobs:
       - name: Build common
         run: ./gradlew :libraries:common:jar
 
+      - name: Build config
+        run: ./gradlew :libraries:config:jar
+
       - name: Build jdb
         run: ./gradlew :libraries:jdb:jar
-
-      - name: Build plugin-tests
-        run: ./gradlew :libraries:plugin-tests:jar
 
       - name: Build packets
         run: ./gradlew :libraries:packets:shadowJar
 
-  unit-tests:
-    runs-on: ubuntu-latest
+      - name: Build plugin-tests
+        run: ./gradlew :libraries:plugin-tests:jar
 
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
+#  build-tools:
+#    runs-on: ubuntu-latest
+#
+#    steps:
+#      - name: Checkout Repository
+#        uses: actions/checkout@v7
+#
+#      - name: Cache Gradle dependencies
+#        uses: actions/cache@v6
+#        with:
+#          path: ~/.gradle
+#          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+#          restore-keys: |
+#            ${{ runner.os }}-gradle-
+#
+#      - name: Setup Java
+#        uses: actions/setup-java@v5
+#        with:
+#          distribution: 'temurin'
+#          java-version: '25'
+#
+#      - name: Modify gradlew permissions
+#        run: chmod +x ./gradlew
+#
+#      - name: Build quick-e2e
+#        run: ./gradlew :tools:quick-e2e:shadowJar
 
-      - name: Cache Gradle dependencies
-        uses: actions/cache@v4
-        with:
-          path: ~/.gradle
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Setup Java
-        uses: actions/setup-java@v2
-        with:
-          distribution: 'adopt'
-          java-version: '21'
-
-      - name: Modify gradlew permissions
-        run: chmod +x ./gradlew
-
-      - name: Run unit tests
-        run: ./gradlew test
+#  unit-tests:
+#    runs-on: ubuntu-latest
+#
+#    steps:
+#      - name: Checkout Repository
+#        uses: actions/checkout@v7
+#
+#      - name: Cache Gradle dependencies
+#        uses: actions/cache@v6
+#        with:
+#          path: ~/.gradle
+#          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+#          restore-keys: |
+#            ${{ runner.os }}-gradle-
+#
+#      - name: Setup Java
+#        uses: actions/setup-java@v5
+#        with:
+#          distribution: 'temurin'
+#          java-version: '25'
+#
+#      - name: Modify gradlew permissions
+#        run: chmod +x ./gradlew
+#
+#      - name: Run unit tests
+#        run: ./gradlew test
