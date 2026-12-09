@@ -63,6 +63,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import revxrsal.commands.Lamp;
 import revxrsal.commands.bukkit.BukkitLamp;
+import revxrsal.commands.bukkit.BukkitLampConfig;
 import revxrsal.commands.bukkit.actor.BukkitCommandActor;
 
 import java.io.File;
@@ -293,8 +294,11 @@ public class FancyHologramsPlugin extends JavaPlugin implements FancyHolograms {
     }
 
     private void registerCommands() {
+        BukkitLampConfig<BukkitCommandActor> lampConfig = BukkitLampConfig.<BukkitCommandActor>builder(this)
+                .disableBrigadier(ServerVersion.getCurrentVersion() == ServerVersion.v26_4)
+                .build();
         Lamp.Builder<BukkitCommandActor> lampBuilder = BukkitLamp
-                .builder(this);
+                .builder(lampConfig);
 
         // conditions
         lampBuilder

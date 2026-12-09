@@ -7,7 +7,7 @@ import java.util.List;
 
 public enum ServerVersion {
 
-    v26_4("26.4 Snapshot 4", 778),
+    v26_4("26.4", 778),
     v26_3("26.3", 777),
     v26_2("26.2", 776),
     v26_1_2("26.1.2", 775),
@@ -39,7 +39,8 @@ public enum ServerVersion {
 
     public static ServerVersion getByVersion(String version) {
         for (ServerVersion serverVersion : values()) {
-            if (serverVersion.getVersion().equals(version)) {
+            String base = serverVersion.getVersion();
+            if (version.equals(base) || version.startsWith(base + " ") || version.startsWith(base + "-")) {
                 return serverVersion;
             }
         }
